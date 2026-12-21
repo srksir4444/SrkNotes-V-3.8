@@ -13,23 +13,38 @@ import Model3DViewer, {
 } from './Model3DViewer';
 import ColorWheelPopover from './ColorWheelPopover';
 import AssetBrowserModal from './AssetBrowserModal';
+import MiniCalculatorModal from './MiniCalculatorModal';
+import ToolSettingsPopover from './ToolSettingsPopover';
 
 const PREFS_STORAGE_KEY = 'srknotes_v3_prefs';
 const RECENT_FILES_KEY = 'srknotes_v3_recent_files';
+const WATERMARK_DISABLED_KEY = 'srknotes_v3_watermark_disabled';
+const WATERMARK_CODES = ['S4sciencebySrksir', 'S4sciencebySrk', 'S4sciencesrksir'];
 const HANDLE_DB_NAME = 'srknotes_v3_handles_db';
 const HANDLE_STORE_NAME = 'file_handles';
 const DOCK_POSITIONS = ['top', 'bottom', 'right', 'left'];
 const THEME_ORDER = ['dark-1', 'dark-2', 'light-1', 'light-2'];
-const DEFAULT_ZOOM = 0.65;
+const BASE_VIEW_SCALE = 0.65;
+const DEFAULT_ZOOM = BASE_VIEW_SCALE;
 const SHAPE_TOOL_IDS = ['arrow', 'rect', 'circle', 'xy-plane', 'resistor', 'polygon', 'cube-xyz', 'cube-simple', 'cylinder'];
 const PROCEDURAL_3D_TOOLS = ['cube-xyz', 'cube-simple', 'cylinder', 'xy-plane'];
-const DEFAULT_SWATCH_COLORS = {
+
+const DARK_SWATCH_DEFAULTS = {
   yellow: '#ffc034',
-  green: '#40c057',
-  pink: '#ff8787',
-  custom: '#e03131',
+  green: '#55ff74',
+  pink: '#ff7338',
+  custom: '#ff3e6f',
 };
+const LIGHT_SWATCH_DEFAULTS = {
+  yellow: '#4f65ff',
+  green: '#47a14f',
+  pink: '#ff7338',
+  custom: '#ff3e6f',
+};
+
 const isHexColor = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
+const isDarkTheme = (tid) => (CANVAS_THEMES[tid]?.mode || 'dark') === 'dark';
+const getThemeSwatchDefaults = (tid) => (isDarkTheme(tid) ? DARK_SWATCH_DEFAULTS : LIGHT_SWATCH_DEFAULTS);
 const isModelLivePlaying = (it) =>
   it?.type === 'model3d' &&
   (Boolean(it.orbitState?.spinning) ||
@@ -96,17 +111,17 @@ async function idbGetHandle(id) { try { const db = await openHandleDb(); return 
 async function idbDeleteHandle(id) { try { const db = await openHandleDb(); await new Promise((res, rej) => { const tx = db.transaction(HANDLE_STORE_NAME, 'readwrite'); tx.objectStore(HANDLE_STORE_NAME).delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch {} }
 
 const CANVAS_THEMES = {
-  'dark-1': { label: 'Dark 1', mode: 'dark', bg: '#161616', gridDot: 'rgba(255,255,255,0.16)', gridLine: 'rgba(255,255,255,0.06)', gridMajorLine: 'rgba(255,255,255,0.13)', eraserTrail: 'rgba(255,92,147,0.6)', selectionStroke: '#38BDF8', selectionFill: 'rgba(56,189,248,0.12)' },
-  'dark-2': { label: 'Dark 2', mode: 'dark', bg: '#181e2a', gridDot: 'rgba(255,255,255,0.18)', gridLine: 'rgba(255,255,255,0.07)', gridMajorLine: 'rgba(255,255,255,0.14)', eraserTrail: 'rgba(255,92,147,0.6)', selectionStroke: '#38BDF8', selectionFill: 'rgba(56,189,248,0.12)' },
-  'light-1': { label: 'Light 1', mode: 'light', bg: '#F1E8D0', gridDot: 'rgba(100,116,139,0.28)', gridLine: 'rgba(100,116,139,0.10)', gridMajorLine: 'rgba(100,116,139,0.20)', eraserTrail: 'rgba(219,39,119,0.55)', selectionStroke: '#0284C7', selectionFill: 'rgba(2,132,199,0.10)' },
-  'light-2': { label: 'Light 2', mode: 'light', bg: '#F5F5F5', gridDot: 'rgba(100,116,139,0.26)', gridLine: 'rgba(100,116,139,0.09)', gridMajorLine: 'rgba(100,116,139,0.18)', eraserTrail: 'rgba(219,39,119,0.55)', selectionStroke: '#0284C7', selectionFill: 'rgba(2,132,199,0.10)' },
+  'dark-1': { label: 'Dark 1', mode: 'dark', bg: '#161616', gridDot: 'rgba(255,255,255,0.20)', gridLine: 'rgba(255,255,255,0.06)', gridMajorLine: 'rgba(255,255,255,0.13)', eraserTrail: 'rgba(255,92,147,0.6)', selectionStroke: '#38BDF8', selectionFill: 'rgba(56,189,248,0.12)' },
+  'dark-2': { label: 'Dark 2', mode: 'dark', bg: '#181e2a', gridDot: 'rgba(255,255,255,0.22)', gridLine: 'rgba(255,255,255,0.07)', gridMajorLine: 'rgba(255,255,255,0.14)', eraserTrail: 'rgba(255,92,147,0.6)', selectionStroke: '#38BDF8', selectionFill: 'rgba(56,189,248,0.12)' },
+  'light-1': { label: 'Light 1', mode: 'light', bg: '#F1E8D0', gridDot: 'rgba(51,65,85,0.52)', gridLine: 'rgba(71,85,105,0.14)', gridMajorLine: 'rgba(71,85,105,0.26)', eraserTrail: 'rgba(219,39,119,0.55)', selectionStroke: '#0284C7', selectionFill: 'rgba(2,132,199,0.10)' },
+  'light-2': { label: 'Light 2', mode: 'light', bg: '#F5F5F5', gridDot: 'rgba(51,65,85,0.48)', gridLine: 'rgba(71,85,105,0.13)', gridMajorLine: 'rgba(71,85,105,0.24)', eraserTrail: 'rgba(219,39,119,0.55)', selectionStroke: '#0284C7', selectionFill: 'rgba(2,132,199,0.10)' },
 };
 
 const ADAPTIVE_PALETTE = [
   { id: 'ink', name: 'White / Black', dark: '#f2f2f2', light: '#101011', key: '1' },
-  { id: 'yellow', name: 'Yellow', dark: '#ffc034', light: '#ffc034', key: '2' },
-  { id: 'green', name: 'Green', dark: '#40c057', light: '#40c057', key: '3' },
-  { id: 'pink', name: 'Coral Pink', dark: '#ff8787', light: '#ff8787', key: '4' },
+  { id: 'yellow', name: 'Color 2', dark: DARK_SWATCH_DEFAULTS.yellow, light: LIGHT_SWATCH_DEFAULTS.yellow, key: '2' },
+  { id: 'green', name: 'Color 3', dark: DARK_SWATCH_DEFAULTS.green, light: LIGHT_SWATCH_DEFAULTS.green, key: '3' },
+  { id: 'pink', name: 'Color 4', dark: DARK_SWATCH_DEFAULTS.pink, light: LIGHT_SWATCH_DEFAULTS.pink, key: '4' },
 ];
 const WHEEL_SWATCHES = [
   { id: 'yellow', name: 'Color 2', key: '2' },
@@ -128,13 +143,13 @@ const RADIAL_PIE_ITEMS = [
   { id: 'cylinder', label: '3D Cylinder', iconKey: 'cylinder' },
   { id: 'cube-xyz', label: '3D XYZ Cube', iconKey: 'cubeXyz' },
   { id: 'xy-plane', label: 'XY Grid Plane', iconKey: 'xyPlane' },
-  { id: 'select', label: 'Lasso', iconKey: 'select' },
+  { id: 'calculator', label: 'Calculator', iconKey: 'calculator' },
+  { id: 'select', label: 'Select', iconKey: 'select' },
 ];
 
-const isDarkTheme = (tid) => (CANVAS_THEMES[tid]?.mode || 'dark') === 'dark';
 const getAdaptiveColor = (cid, tid) => {
   if (isHexColor(cid)) return cid;
-  if (cid === 'red' || cid === 'custom') return DEFAULT_SWATCH_COLORS.custom;
+  if (cid === 'red' || cid === 'custom') return getThemeSwatchDefaults(tid).custom;
   const e = ADAPTIVE_PALETTE.find((c) => c.id === cid) || ADAPTIVE_PALETTE[0];
   return isDarkTheme(tid) ? e.dark : e.light;
 };
@@ -171,12 +186,26 @@ function getNextSnapContrastColor(penColorId, themeId, cycleIdx) {
   const offsets = [180, 120, 240];
   return hslTupleToHex((h + offsets[step]) % 360, Math.max(0.8, s), dark ? 0.63 : 0.42);
 }
+function getRandomContrastingColor(themeId, prevHex = null) {
+  const dark = isDarkTheme(themeId);
+  const prevHue = prevHex ? hexToHslTuple(prevHex)[0] : -999;
+  let hue = Math.random() * 360;
+  for (let i = 0; i < 6; i++) {
+    const cand = Math.random() * 360;
+    const diff = Math.min(Math.abs(cand - prevHue), 360 - Math.abs(cand - prevHue));
+    if (diff > 52) { hue = cand; break; }
+  }
+  const sat = 0.80 + Math.random() * 0.16;
+  const light = dark ? 0.58 + Math.random() * 0.14 : 0.34 + Math.random() * 0.12;
+  return hslTupleToHex(hue, sat, light);
+}
 
 const makeId = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 function cloneStrokeItem(s) {
   if (s.type === 'model3d' || s.type === 'image') {
     return {
       ...s,
+      pivot: s.pivot ? { ...s.pivot } : undefined,
       orbitState: s.orbitState ? { ...s.orbitState } : undefined,
       animState: s.animState ? { ...s.animState } : undefined,
       bounds: s.bounds ? { ...s.bounds } : undefined,
@@ -326,37 +355,38 @@ function expandSelectionWithGroups(idSet, all) {
   const out = new Set(idSet); for (const s of all) if (s.groupId && gids.has(s.groupId)) out.add(s.id); return out;
 }
 function translateItem(it, dx, dy) {
+  const nextPivot = it.pivot ? { x: it.pivot.x + dx, y: it.pivot.y + dy } : undefined;
   const m = it.type === 'resistor'
-    ? { ...it, p1: { x: it.p1.x + dx, y: it.p1.y + dy }, p2: { x: it.p2.x + dx, y: it.p2.y + dy } }
-    : isBoxType(it) ? { ...it, x: it.x + dx, y: it.y + dy }
-    : { ...it, points: it.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
+    ? { ...it, p1: { x: it.p1.x + dx, y: it.p1.y + dy }, p2: { x: it.p2.x + dx, y: it.p2.y + dy }, pivot: nextPivot }
+    : isBoxType(it) ? { ...it, x: it.x + dx, y: it.y + dy, pivot: nextPivot }
+    : { ...it, points: it.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })), pivot: nextPivot };
   m.bounds = computeBounds(m); return m;
 }
 function scaleItem(it, ax, ay, sx, sy) {
+  const nextPivot = it.pivot ? { x: ax + (it.pivot.x - ax) * sx, y: ay + (it.pivot.y - ay) * sy } : undefined;
   if (it.type === 'resistor') {
-    const s = { ...it, p1: { x: ax + (it.p1.x - ax) * sx, y: ay + (it.p1.y - ay) * sy }, p2: { x: ax + (it.p2.x - ax) * sx, y: ay + (it.p2.y - ay) * sy } };
+    const s = { ...it, p1: { x: ax + (it.p1.x - ax) * sx, y: ay + (it.p1.y - ay) * sy }, p2: { x: ax + (it.p2.x - ax) * sx, y: ay + (it.p2.y - ay) * sy }, pivot: nextPivot };
     s.bounds = computeBounds(s); return s;
   }
   if (it.type === 'image' || it.type === 'model3d' || it.type === 'coord-grid' || it.type === 'xy-plane') {
     const nw = Math.max(20, it.w * Math.abs(sx)), nh = Math.max(20, it.h * Math.abs(sy));
-    const s = { ...it, x: ax + (it.x + it.w * 0.5 - ax) * sx - nw * 0.5, y: ay + (it.y + it.h * 0.5 - ay) * sy - nh * 0.5, w: nw, h: nh, flipX: sx < 0 ? !it.flipX : Boolean(it.flipX), flipY: sy < 0 ? !it.flipY : Boolean(it.flipY) };
+    const s = { ...it, x: ax + (it.x + it.w * 0.5 - ax) * sx - nw * 0.5, y: ay + (it.y + it.h * 0.5 - ay) * sy - nh * 0.5, w: nw, h: nh, flipX: sx < 0 ? !it.flipX : Boolean(it.flipX), flipY: sy < 0 ? !it.flipY : Boolean(it.flipY), pivot: nextPivot };
     s.bounds = computeBounds(s); return s;
   }
   if (it.type === 'text') {
     const od = measureTextBox(it.text, it.fontSize || 24), nf = Math.max(10, Math.min(240, (it.fontSize || 24) * Math.max(0.2, (Math.abs(sx) + Math.abs(sy)) * 0.5))), nd = measureTextBox(it.text, nf);
-    const s = { ...it, x: ax + (it.x + od.w * 0.5 - ax) * sx - nd.w * 0.5, y: ay + (it.y + od.h * 0.5 - ay) * sy - nd.h * 0.5, fontSize: nf, flipX: sx < 0 ? !it.flipX : Boolean(it.flipX), flipY: sy < 0 ? !it.flipY : Boolean(it.flipY) };
+    const s = { ...it, x: ax + (it.x + od.w * 0.5 - ax) * sx - nd.w * 0.5, y: ay + (it.y + od.h * 0.5 - ay) * sy - nd.h * 0.5, fontSize: nf, flipX: sx < 0 ? !it.flipX : Boolean(it.flipX), flipY: sy < 0 ? !it.flipY : Boolean(it.flipY), pivot: nextPivot };
     s.bounds = computeBounds(s); return s;
   }
-  const s = { ...it, points: it.points.map((p) => ({ ...p, x: ax + (p.x - ax) * sx, y: ay + (p.y - ay) * sy })) }; s.bounds = computeBounds(s); return s;
+  const s = { ...it, points: it.points.map((p) => ({ ...p, x: ax + (p.x - ax) * sx, y: ay + (p.y - ay) * sy })), pivot: nextPivot }; s.bounds = computeBounds(s); return s;
 }
 function rotateItem(it, px, py, da) {
   const cos = Math.cos(da), sin = Math.sin(da);
-  if (it.type === 'resistor') {
-    const rotPt = (pt) => { const dx = pt.x - px, dy = pt.y - py; return { x: px + dx * cos - dy * sin, y: py + dx * sin + dy * cos }; };
-    const r = { ...it, p1: rotPt(it.p1), p2: rotPt(it.p2) }; r.bounds = computeBounds(r); return r;
-  }
-  if (isBoxType(it)) { const d = it.type === 'text' ? measureTextBox(it.text, it.fontSize || 24) : { w: it.w, h: it.h }, dx = it.x + d.w * 0.5 - px, dy = it.y + d.h * 0.5 - py, r = { ...it, x: px + dx * cos - dy * sin - d.w * 0.5, y: py + dx * sin + dy * cos - d.h * 0.5, rotation: (it.rotation || 0) + da }; r.bounds = computeBounds(r); return r; }
-  const r = { ...it, points: it.points.map((p) => { const dx = p.x - px, dy = p.y - py; return { ...p, x: px + dx * cos - dy * sin, y: py + dx * sin + dy * cos }; }) }; r.bounds = computeBounds(r); return r;
+  const rotPt = (pt) => { const dx = pt.x - px, dy = pt.y - py; return { x: px + dx * cos - dy * sin, y: py + dx * sin + dy * cos }; };
+  const nextPivot = it.pivot ? rotPt(it.pivot) : undefined;
+  if (it.type === 'resistor') { const r = { ...it, p1: rotPt(it.p1), p2: rotPt(it.p2), pivot: nextPivot }; r.bounds = computeBounds(r); return r; }
+  if (isBoxType(it)) { const d = it.type === 'text' ? measureTextBox(it.text, it.fontSize || 24) : { w: it.w, h: it.h }, dx = it.x + d.w * 0.5 - px, dy = it.y + d.h * 0.5 - py, r = { ...it, x: px + dx * cos - dy * sin - d.w * 0.5, y: py + dx * sin + dy * cos - d.h * 0.5, rotation: (it.rotation || 0) + da, pivot: nextPivot }; r.bounds = computeBounds(r); return r; }
+  const r = { ...it, points: it.points.map((p) => ({ ...p, ...rotPt(p) })), pivot: nextPivot }; r.bounds = computeBounds(r); return r;
 }
 function samplePolyline(v, steps = 18) {
   const out = []; for (let i = 0; i < v.length - 1; i++) for (let s = 0; s < steps; s++) { const t = s / steps; out.push({ x: v[i].x + (v[i + 1].x - v[i].x) * t, y: v[i].y + (v[i + 1].y - v[i].y) * t, p: 0.56 }); }
@@ -591,7 +621,7 @@ function drawStroke(ctx, it, tid, imgCache, liveCtx = null) {
     ctx.restore();
   }
   if (pts.length === 1) { ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, bs * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
-  if (!isHL && dash === 'draw' && !closed && !it.showVertices && pts.length >= 3) {
+  if (!isHL && dash === 'draw' && !closed && !it.straightVerts && pts.length >= 3) {
     const rib = buildNaturalRibbon(pts, bs);
     if (rib) {
       const { left, right } = rib; ctx.beginPath(); ctx.moveTo(left[0].x, left[0].y);
@@ -601,9 +631,12 @@ function drawStroke(ctx, it, tid, imgCache, liveCtx = null) {
       ctx.lineTo(right[0].x, right[0].y); ctx.closePath(); ctx.fill(); ctx.restore(); return;
     }
   }
-  ctx.lineWidth = bs; if (!isHL) ctx.setLineDash(dash === 'dashed' ? [bs * 2.6, bs * 2.1] : dash === 'dotted' ? [0.1, bs * 2.0] : []);
+  const hasCustomOutline = !isHL && closed && Boolean(it.outlineColorId);
+  ctx.lineWidth = hasCustomOutline ? (it.outlineWidth || bs) : bs;
+  if (hasCustomOutline) ctx.strokeStyle = getAdaptiveColor(it.outlineColorId, tid);
+  if (!isHL) ctx.setLineDash(dash === 'dashed' ? [bs * 2.6, bs * 2.1] : dash === 'dotted' ? [0.1, bs * 2.0] : []);
   ctx.beginPath();
-  if (it.showVertices) {
+  if (it.straightVerts) {
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
     if (closed && pts.length > 2) ctx.closePath();
@@ -615,11 +648,6 @@ function drawStroke(ctx, it, tid, imgCache, liveCtx = null) {
     ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) * 0.5, (pts[i].y + pts[i + 1].y) * 0.5); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
   }
   ctx.stroke();
-  if (it.showVertices && pts.length >= 2) {
-    ctx.setLineDash([]); ctx.fillStyle = hex; ctx.globalAlpha = 1;
-    const vr = Math.max(3, bs * 0.72);
-    for (let i = 0; i < pts.length; i++) { ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, vr, 0, Math.PI * 2); ctx.fill(); }
-  }
   ctx.restore();
 }
 function drawGrid(ctx, cam, w, h, gm, tObj) {
@@ -628,12 +656,68 @@ function drawGrid(ctx, cam, w, h, gm, tObj) {
   const wl = -cam.x / cam.zoom, wt = -cam.y / cam.zoom, wr = wl + w / cam.zoom, wb = wt + h / cam.zoom, sx0 = Math.floor(wl / step) * step, sy0 = Math.floor(wt / step) * step;
   ctx.save();
   if (gm === 'dots') {
-    ctx.fillStyle = tObj.gridDot; const r = Math.max(1, Math.min(2, cam.zoom * 1.15));
+    ctx.fillStyle = tObj.gridDot;
+    const isL = tObj.mode === 'light';
+    const r = isL ? Math.max(1.5, Math.min(2.6, cam.zoom * 1.6)) : Math.max(1, Math.min(2, cam.zoom * 1.15));
     for (let wx = sx0; wx <= wr; wx += step) { const sx = wx * cam.zoom + cam.x; for (let wy = sy0; wy <= wb; wy += step) ctx.fillRect(sx - r * 0.5, wy * cam.zoom + cam.y - r * 0.5, r, r); }
   } else if (gm === 'lines') {
     const ms = step * 4; ctx.lineWidth = 1;
     for (let wx = sx0; wx <= wr; wx += step) { const sx = Math.round(wx * cam.zoom + cam.x) + 0.5; ctx.strokeStyle = Math.abs(wx % ms) < 0.001 ? tObj.gridMajorLine : tObj.gridLine; ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke(); }
     for (let wy = sy0; wy <= wb; wy += step) { const sy = Math.round(wy * cam.zoom + cam.y) + 0.5; ctx.strokeStyle = Math.abs(wy % ms) < 0.001 ? tObj.gridMajorLine : tObj.gridLine; ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke(); }
+  } else if (gm === 'horizontal') {
+    const ms = step * 4; ctx.lineWidth = 1;
+    for (let wy = sy0; wy <= wb; wy += step) { const sy = Math.round(wy * cam.zoom + cam.y) + 0.5; ctx.strokeStyle = Math.abs(wy % ms) < 0.001 ? tObj.gridMajorLine : tObj.gridLine; ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+function drawGhostStylus(ctx, x, y, angleRad, kind, accentHex, isDark) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+  ctx.globalAlpha = 0.42;
+  ctx.shadowColor = isDark ? 'rgba(0,0,0,0.75)' : 'rgba(15,23,42,0.45)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetX = 6;
+  ctx.shadowOffsetY = 10;
+
+  const bodyFill = isDark ? 'rgba(203,213,225,0.65)' : 'rgba(71,85,105,0.58)';
+  const bodyStroke = isDark ? 'rgba(248,250,252,0.55)' : 'rgba(15,23,42,0.45)';
+  const barrelLen = 108, r = kind === 'pencil' ? 6.5 : 8.5;
+
+  // Tip at (0,0) pointing down-left along -X before rotation (stylus extends +X,+Y cleanly)
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(22, -r);
+  ctx.lineTo(barrelLen, -r);
+  ctx.arc(barrelLen, 0, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(22, r);
+  ctx.closePath();
+  ctx.fillStyle = bodyFill;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = bodyStroke;
+  ctx.stroke();
+
+  // Accent grip ring near the writing tip
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = accentHex;
+  ctx.globalAlpha = 0.55;
+  ctx.fillRect(22, -r + 0.6, 10, r * 2 - 1.2);
+
+  // Subtle nib highlight at (0,0)
+  ctx.fillStyle = accentHex;
+  ctx.globalAlpha = 0.72;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(8, -3);
+  ctx.lineTo(8, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  if (kind === 'pencil') {
+    // Eraser cap accent at end of pencil
+    ctx.fillStyle = 'rgba(244,114,182,0.55)';
+    ctx.fillRect(barrelLen - 10, -r + 0.8, 10, r * 2 - 1.6);
   }
   ctx.restore();
 }
@@ -679,11 +763,12 @@ function PageThumbnail({ page, theme, imageCache }) {
 
 const DockSpringContext = createContext(null);
 function MacDock({ children, uiDropShadow, position = 'top' }) {
-  const containerRef = useRef(null), itemsMapRef = useRef(new Map()), pointerRef = useRef({ x: -9999, y: -9999, active: false }), rafRef = useRef(null);
+  const containerRef = useRef(null), scrollRef = useRef(null), itemsMapRef = useRef(new Map()), pointerRef = useRef({ x: -9999, y: -9999, active: false }), rafRef = useRef(null);
+  const dragScrollRef = useRef(null), suppressClickUntilRef = useRef(0);
   const [isTouchDevice, setIsTouchDevice] = useState(false), [fitScale, setFitScale] = useState(1);
   const isVertical = position === 'left' || position === 'right';
   useEffect(() => {
-    const check = () => { setIsTouchDevice(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches); const vh = typeof window !== 'undefined' ? window.innerHeight : 900, vw = typeof window !== 'undefined' ? window.innerWidth : 1280; setFitScale(isVertical ? Math.max(0.45, Math.min(1, (vh - 36) / 550)) : Math.max(0.42, Math.min(1, (vw - 36) / 1010))); };
+    const check = () => { setIsTouchDevice(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches); const vh = typeof window !== 'undefined' ? window.innerHeight : 900, vw = typeof window !== 'undefined' ? window.innerWidth : 1280; setFitScale(isVertical ? Math.max(0.48, Math.min(1, (vh - 36) / 560)) : Math.max(0.48, Math.min(1, (vw - 36) / 1040))); };
     check(); window.addEventListener('resize', check); return () => window.removeEventListener('resize', check);
   }, [isVertical]);
   const registerItem = useCallback((id, el, baseWidth, baseHeight) => { if (!el) { itemsMapRef.current.delete(id); return; } const ex = itemsMapRef.current.get(id); itemsMapRef.current.set(id, { el, baseW: baseWidth, baseH: baseHeight, scale: ex ? ex.scale : 1, vel: ex ? ex.vel : 0 }); }, []);
@@ -711,9 +796,59 @@ function MacDock({ children, uiDropShadow, position = 'top' }) {
     window.addEventListener('pointermove', onMove, { passive: true }); document.addEventListener('mouseleave', onLeave); rafRef.current = requestAnimationFrame(step);
     return () => { window.removeEventListener('pointermove', onMove); document.removeEventListener('mouseleave', onLeave); if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [isTouchDevice, position, isVertical, fitScale]);
+
+  useEffect(() => {
+    const onDocMove = (e) => {
+      const d = dragScrollRef.current, el = scrollRef.current;
+      if (!d || !el) return;
+      const dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+      if (!d.moved && Math.hypot(dx, dy) > 6) d.moved = true;
+      if (d.moved) {
+        if (isVertical) el.scrollTop = d.startScroll - dy;
+        else el.scrollLeft = d.startScroll - dx;
+      }
+    };
+    const onDocUp = () => {
+      if (dragScrollRef.current?.moved) suppressClickUntilRef.current = performance.now() + 180;
+      dragScrollRef.current = null;
+    };
+    window.addEventListener('pointermove', onDocMove, { passive: true });
+    window.addEventListener('pointerup', onDocUp);
+    window.addEventListener('pointercancel', onDocUp);
+    return () => { window.removeEventListener('pointermove', onDocMove); window.removeEventListener('pointerup', onDocUp); window.removeEventListener('pointercancel', onDocUp); };
+  }, [isVertical]);
+
   const outer = position === 'top' ? 'fixed top-2 left-0 right-0 z-30 flex justify-center pointer-events-none px-4' : position === 'bottom' ? 'fixed bottom-2 left-0 right-0 z-30 flex justify-center pointer-events-none px-4' : position === 'right' ? 'fixed right-2 top-0 bottom-0 z-30 flex items-center pointer-events-none py-4' : 'fixed left-2 top-0 bottom-0 z-30 flex items-center pointer-events-none py-4';
-  const inner = isVertical ? 'pointer-events-auto grid grid-cols-2 gap-x-1.5 gap-y-1 py-1 px-1 justify-items-center items-center overflow-visible' : `pointer-events-auto flex flex-row flex-nowrap py-1 px-1 overflow-visible ${position === 'bottom' ? 'items-end' : 'items-start'}`;
-  return <DockSpringContext.Provider value={{ registerItem, isTouchDevice, position, isVertical, fitScale }}><div ref={containerRef} className={outer}><div className={inner} style={{ filter: uiDropShadow }}>{children}</div></div></DockSpringContext.Provider>;
+  const inner = isVertical
+    ? 'pointer-events-auto grid grid-cols-2 gap-x-1.5 gap-y-1 py-1 px-1 justify-items-center items-center max-h-[92dvh] overflow-y-auto overflow-x-visible'
+    : `pointer-events-auto flex flex-row flex-nowrap py-1 px-1 max-w-[94vw] overflow-x-auto overflow-y-visible ${position === 'bottom' ? 'items-end' : 'items-start'}`;
+  return (
+    <DockSpringContext.Provider value={{ registerItem, isTouchDevice, position, isVertical, fitScale }}>
+      <div ref={containerRef} className={outer}>
+        <div
+          ref={scrollRef}
+          className={`${inner} srk-no-scrollbar`}
+          style={{ filter: uiDropShadow, scrollbarWidth: 'none' }}
+          onWheel={(e) => {
+            if (!isVertical && scrollRef.current && scrollRef.current.scrollWidth > scrollRef.current.clientWidth + 2) {
+              scrollRef.current.scrollLeft += e.deltaY || e.deltaX;
+              e.preventDefault();
+            }
+          }}
+          onPointerDown={(e) => {
+            const el = scrollRef.current;
+            if (!el) return;
+            dragScrollRef.current = { startX: e.clientX, startY: e.clientY, startScroll: isVertical ? el.scrollTop : el.scrollLeft, moved: false };
+          }}
+          onClickCapture={(e) => {
+            if (performance.now() < suppressClickUntilRef.current) { e.stopPropagation(); e.preventDefault(); }
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </DockSpringContext.Provider>
+  );
 }
 function MacDockItem({ id, onClick, onDoubleClick, onHoverEnter, onHoverLeave, buttonRef, suppressTooltip = false, active = false, disabled = false, label, shortcut, isDark, iconColor, accentDotColor, baseWidth = 26, baseHeight = 26, children }) {
   const dock = useContext(DockSpringContext), btnRef = useRef(null), [hovered, setHovered] = useState(false);
@@ -784,13 +919,15 @@ const Icons = {
   save: <SvgIcon><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8" /></SvgIcon>,
   exportPng: <SvgIcon sw={1.6}><rect x="3" y="3" width="18" height="18" rx="2.5" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></SvgIcon>,
   exportPdf: <SvgIcon sw={1.6}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 15h8M8 18h5" /></SvgIcon>,
-  polygon: <SvgIcon sw={1.8}><polygon points="12 3 20 8.5 17 19 7 19 4 8.5" /><circle cx="12" cy="3" r="1.3" fill="currentColor" /><circle cx="20" cy="8.5" r="1.3" fill="currentColor" /><circle cx="7" cy="19" r="1.3" fill="currentColor" /></SvgIcon>,
+  polygon: <SvgIcon sw={1.8}><polygon points="12 3 20 8.5 17 19 7 19 4 8.5" /></SvgIcon>,
   resistor: <SvgIcon sw={1.8}><path d="M2 12h4l1.5-4 2.5 8 2.5-8 2.5 8 1.5-4h5.5" /><circle cx="2.5" cy="12" r="1.4" fill="currentColor" /><circle cx="21.5" cy="12" r="1.4" fill="currentColor" /></SvgIcon>,
   cubeSimple: <SvgIcon sw={1.7}><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" opacity="0.7" /></SvgIcon>,
   cylinder: <SvgIcon sw={1.7}><ellipse cx="12" cy="6.5" rx="7" ry="3" /><path d="M5 6.5v11c0 1.66 3.13 3 7 3s7-1.34 7-3v-11" /><path d="M5 17.5c0-1.66 3.13-3 7-3s7 1.34 7 3" strokeDasharray="2 2" opacity="0.45" /></SvgIcon>,
   cubeXyz: <SvgIcon sw={1.7}><path d="M12 3v9m0 0l7 4m-7-4l-7 4" strokeWidth="2" /><path d="M12 3l7 4v9l-7 4-7-4V7l7-4z" opacity="0.4" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /></SvgIcon>,
   xyPlane: <SvgIcon sw={1.7}><path d="M5 17h12l4-10H9L5 17z" opacity="0.45" /><path d="M5 17h13M5 17l4-10" strokeWidth="2.1" /></SvgIcon>,
   assets: <SvgIcon sw={1.7}><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z" /><circle cx="9.5" cy="12" r="1.5" /><path d="M18 17l-4-4-5 5" /></SvgIcon>,
+  calculator: <SvgIcon sw={1.7}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0" /></SvgIcon>,
+  duplicate: <SvgIcon sw={1.7}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></SvgIcon>,
 };
 
 class AppErrorBoundary extends React.Component {
@@ -833,7 +970,7 @@ function WhiteboardCanvas() {
   const [theme, setTheme] = useState('dark-1');
   const [tool, setTool] = useState('draw');
   const [toolColors, setToolColors] = useState({ draw: 'ink', pencil: 'ink', highlighter: 'yellow', laser: 'red', shape: 'yellow' });
-  const [swatchColors, setSwatchColors] = useState({ ...DEFAULT_SWATCH_COLORS });
+  const [customSwatchOverrides, setCustomSwatchOverrides] = useState({ dark: {}, light: {} });
   const [strokeSize, setStrokeSize] = useState(4);
   const [dashStyle, setDashStyle] = useState('solid');
   const [fillMode, setFillMode] = useState('none');
@@ -844,7 +981,7 @@ function WhiteboardCanvas() {
   const [isMovingSelection, setIsMovingSelection] = useState(false);
   const [, setModelOverlayTick] = useState(0);
   const [, setSelectionTick] = useState(0);
-  const [zoomPercent, setZoomPercent] = useState(Math.round(DEFAULT_ZOOM * 100));
+  const [zoomPercent, setZoomPercent] = useState(100);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
@@ -856,12 +993,36 @@ function WhiteboardCanvas() {
   const [showClosePrompt, setShowClosePrompt] = useState(false);
   const [pendingImport, setPendingImport] = useState(null);
   const [assetBrowserOpen, setAssetBrowserOpen] = useState(false);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [showDirtyDot, setShowDirtyDot] = useState(true);
   const [showClock, setShowClock] = useState(true);
   const [clockText, setClockText] = useState('');
   const [isDirtyUI, setIsDirtyUI] = useState(false);
   const [recentFiles, setRecentFiles] = useState([]);
   const [editingText, setEditingText] = useState(null);
+
+  // Ghost Stylus, Pen/Laser Trail & Watermark Settings
+  const [ghostStylusEnabled, setGhostStylusEnabled] = useState(false);
+  const [penTrailEnabled, setPenTrailEnabled] = useState(true);
+  const [penTrailThickness, setPenTrailThickness] = useState(1.0);
+  const [penTrailLength, setPenTrailLength] = useState(480);
+  const [laserMode, setLaserMode] = useState('trail');
+  const [laserThickness, setLaserThickness] = useState(7);
+  const [laserDuration, setLaserDuration] = useState(1800);
+  const [watermarkDisabled, setWatermarkDisabled] = useState(() => {
+    try { return localStorage.getItem(WATERMARK_DISABLED_KEY) === 'true'; } catch { return false; }
+  });
+  const [showWatermarkCodePrompt, setShowWatermarkCodePrompt] = useState(false);
+  const [watermarkCodeInput, setWatermarkCodeInput] = useState('');
+
+  // Tool Settings Popover (Pen / Pencil / Laser)
+  const [toolSettingsOpen, setToolSettingsOpen] = useState(null);
+  const [toolSettingsAnchor, setToolSettingsAnchor] = useState(null);
+  const toolBtnRefs = useRef({});
+  const toolHoverTimerRef = useRef(null);
+
+  // Outline Popover inside Selection Pill
+  const [outlineMenuOpen, setOutlineMenuOpen] = useState(false);
 
   const [editingModel, setEditingModel] = useState(null);
   const [selectedModelId, setSelectedModelId] = useState(null);
@@ -882,6 +1043,7 @@ function WhiteboardCanvas() {
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
   const [hamburgerAnchor, setHamburgerAnchor] = useState(null);
   const hamburgerBtnRef = useRef(null), hamburgerOpenTimerRef = useRef(null), hamburgerCloseTimerRef = useRef(null);
+  const hamburgerScrollRef = useRef(null), hamburgerDragScrollRef = useRef(null);
 
   const [pieMenu, setPieMenu] = useState(null);
   const pieMenuRef = useRef(null), pieSelectTimerRef = useRef(null), piePendingIdxRef = useRef(-1), pieCloseTimerRef = useRef(null);
@@ -890,12 +1052,24 @@ function WhiteboardCanvas() {
   const editingTextRef = useRef(null), textAreaRef = useRef(null);
   const currentBoardIdRef = useRef(makeId()), currentBoardNameRef = useRef('Untitled');
   const showStartModalRef = useRef(true), showNewBoardPromptRef = useRef(false), showExportPromptRef = useRef(false);
-  const showClosePromptRef = useRef(false), pendingImportRef = useRef(null), assetBrowserOpenRef = useRef(false), bypassCloseConfirmRef = useRef(false);
+  const showClosePromptRef = useRef(false), pendingImportRef = useRef(null), assetBrowserOpenRef = useRef(false);
+  const showWatermarkCodePromptRef = useRef(false), bypassCloseConfirmRef = useRef(false);
   const isDirtyRef = useRef(false), isAutoSavingRef = useRef(false);
   const markDirty = useCallback((val) => { isDirtyRef.current = val; setIsDirtyUI(val); }, []);
   const shapeOriginRef = useRef(null), prevToolBeforeOneShotRef = useRef('draw'), ctrlTapCandidateRef = useRef(false);
-  const snapCycleIdxRef = useRef(0);
+  const snapCycleIdxRef = useRef(0), lastRandomAccentHexRef = useRef(null);
   const polygonDraftRef = useRef(null);
+  const isolatedGroupIdRef = useRef(null);
+  const lastSelectClickRef = useRef({ x: -9999, y: -9999, time: 0 });
+  const marqueeRectRef = useRef(null);
+  const ghostStylusPosRef = useRef({ x: 400, y: 300, angle: -0.66, visible: false, active: false });
+  const spotlightLaserRef = useRef({ x: 0, y: 0, active: false, colorId: 'red', trail: [] });
+
+  const activeModeKey = isDarkTheme(theme) ? 'dark' : 'light';
+  const swatchColors = {
+    ...getThemeSwatchDefaults(theme),
+    ...(customSwatchOverrides[activeModeKey] || {}),
+  };
 
   const activeColorKey = tool === 'highlighter' ? 'highlighter' : tool === 'laser' ? 'laser' : tool === 'pencil' ? 'pencil' : SHAPE_TOOL_IDS.includes(tool) ? 'shape' : 'draw';
   const colorId = toolColors[activeColorKey] || 'ink';
@@ -914,21 +1088,22 @@ function WhiteboardCanvas() {
   const activePointersRef = useRef(new Map()), pinchStateRef = useRef(null);
   const imageCacheRef = useRef(new Map()), needsRenderRef = useRef(true), toastTimerRef = useRef(null);
 
-  const stateRef = useRef({ theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, editingTextId: null, editingModelId: null });
+  const stateRef = useRef({ theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserMode, laserThickness, laserDuration, watermarkDisabled, editingTextId: null, editingModelId: null });
 
   useEffect(() => {
     editingTextRef.current = editingText; editingModelRef.current = editingModel;
     showStartModalRef.current = showStartModal; showNewBoardPromptRef.current = showNewBoardPrompt;
     showExportPromptRef.current = showExportPrompt; showClosePromptRef.current = showClosePrompt;
     pendingImportRef.current = pendingImport; assetBrowserOpenRef.current = assetBrowserOpen;
+    showWatermarkCodePromptRef.current = showWatermarkCodePrompt;
     pieMenuRef.current = pieMenu; sectionsRef.current = sections; panelDragRef.current = panelDrag;
     pageOverviewOpenRef.current = pageOverviewOpen; selectedPageIdsRef.current = selectedPageIds;
 
-    stateRef.current = { theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, editingTextId: editingText && !editingText.isNew ? editingText.id : null, editingModelId: editingModel ? editingModel.id : null };
+    stateRef.current = { theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserMode, laserThickness, laserDuration, watermarkDisabled, editingTextId: editingText && !editingText.isNew ? editingText.id : null, editingModelId: editingModel ? editingModel.id : null };
     if (tool !== 'insert-space') insertSpaceHoverYRef.current = null;
     if (tool !== 'polygon' && polygonDraftRef.current) polygonDraftRef.current = null;
     needsRenderRef.current = true;
-  }, [theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, editingText, editingModel, showStartModal, showNewBoardPrompt, showExportPrompt, showClosePrompt, pendingImport, assetBrowserOpen, pieMenu, sections, panelDrag, pageOverviewOpen, selectedPageIds]);
+  }, [theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserMode, laserThickness, laserDuration, watermarkDisabled, editingText, editingModel, showStartModal, showNewBoardPrompt, showExportPrompt, showClosePrompt, pendingImport, assetBrowserOpen, showWatermarkCodePrompt, pieMenu, sections, panelDrag, pageOverviewOpen, selectedPageIds]);
 
   const bumpModelOverlay = useCallback(() => {
     setSelectionTick((t) => (t + 1) % 100000);
@@ -938,7 +1113,11 @@ function WhiteboardCanvas() {
   useEffect(() => {
     const onMove = (e) => {
       lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
-      if (stateRef.current.isSpacePressed && !showStartModalRef.current && !showNewBoardPromptRef.current && !showExportPromptRef.current && !showClosePromptRef.current && !pendingImportRef.current && !assetBrowserOpenRef.current && !editingTextRef.current && !editingModelRef.current && !(pieMenuRef.current && !pieMenuRef.current.closing)) {
+      if (stateRef.current.ghostStylusEnabled && (stateRef.current.tool === 'draw' || stateRef.current.tool === 'pencil')) {
+        ghostStylusPosRef.current.visible = true;
+        needsRenderRef.current = true;
+      }
+      if (stateRef.current.isSpacePressed && !showStartModalRef.current && !showNewBoardPromptRef.current && !showExportPromptRef.current && !showClosePromptRef.current && !pendingImportRef.current && !assetBrowserOpenRef.current && !showWatermarkCodePromptRef.current && !editingTextRef.current && !editingModelRef.current && !(pieMenuRef.current && !pieMenuRef.current.closing)) {
         if (spacePanLastPosRef.current) { cameraRef.current.x += e.clientX - spacePanLastPosRef.current.x; cameraRef.current.y += e.clientY - spacePanLastPosRef.current.y; needsRenderRef.current = true; }
         spacePanLastPosRef.current = { x: e.clientX, y: e.clientY };
       }
@@ -958,6 +1137,7 @@ function WhiteboardCanvas() {
   const showToast = useCallback((msg) => { setToast(msg); if (toastTimerRef.current) clearTimeout(toastTimerRef.current); toastTimerRef.current = setTimeout(() => setToast(null), 1700); }, []);
   const syncSelectedModelUI = useCallback(() => {
     setSelectionTick((t) => (t + 1) % 100000);
+    setOutlineMenuOpen(false);
     if (selectedIdsRef.current.size === 1) {
       const onlyId = Array.from(selectedIdsRef.current)[0];
       const found = strokesRef.current.find((s) => s.id === onlyId && s.type === 'model3d');
@@ -967,10 +1147,33 @@ function WhiteboardCanvas() {
       setSelectedModelId(null);
     }
   }, []);
-  const syncFlags = useCallback(() => { setCanUndo(docHistoryRef.current.past.length > 0); setCanRedo(docHistoryRef.current.future.length > 0); setZoomPercent(Math.round(cameraRef.current.zoom * 100)); syncSelectedModelUI(); }, [syncSelectedModelUI]);
+  const syncFlags = useCallback(() => {
+    setCanUndo(docHistoryRef.current.past.length > 0);
+    setCanRedo(docHistoryRef.current.future.length > 0);
+    setZoomPercent(Math.round((cameraRef.current.zoom / BASE_VIEW_SCALE) * 100));
+    syncSelectedModelUI();
+  }, [syncSelectedModelUI]);
 
   const ensureImageLoaded = useCallback((it) => { if ((it.type !== 'image' && it.type !== 'model3d') || !it.src) return; const cached = imageCacheRef.current.get(it.id); if (cached && cached.src === it.src) return; const img = new Image(); img.onload = () => { needsRenderRef.current = true; }; img.src = it.src; imageCacheRef.current.set(it.id, img); }, []);
-  const saveToStorage = useCallback(() => { try { localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ theme: stateRef.current.theme, gridMode: stateRef.current.gridMode, dockPosition: stateRef.current.dockPosition, swatchColors: stateRef.current.swatchColors, showDirtyDot, showClock })); } catch {} }, [showDirtyDot, showClock]);
+  const saveToStorage = useCallback(() => {
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
+        theme: stateRef.current.theme,
+        gridMode: stateRef.current.gridMode,
+        dockPosition: stateRef.current.dockPosition,
+        customSwatchOverrides,
+        showDirtyDot,
+        showClock,
+        ghostStylusEnabled,
+        penTrailEnabled,
+        penTrailThickness,
+        penTrailLength,
+        laserMode,
+        laserThickness,
+        laserDuration,
+      }));
+    } catch {}
+  }, [customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserMode, laserThickness, laserDuration]);
 
   const captureLiveModelsOnCurrentPage = useCallback(() => {
     let changed = false;
@@ -1009,6 +1212,7 @@ function WhiteboardCanvas() {
       selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null;
     }
     polygonDraftRef.current = null;
+    isolatedGroupIdRef.current = null;
     setTool(nextTool);
     needsRenderRef.current = true;
   }, []);
@@ -1024,8 +1228,7 @@ function WhiteboardCanvas() {
       try {
         changedSync = true;
         const rw = s.proceduralKind === 'xy-plane' ? Math.max(256, Math.min(768, Math.round(512 * ((s.w || 1) / Math.max(1, s.h || 1))))) : 512;
-        const rh = 512;
-        const nextSrc = s.format === 'procedural' ? renderProceduralToSnapshot(s.proceduralKind, hex, s.orbitState, rw, rh) : renderObjToSnapshot(s.objText, hex, s.orbitState, 512, 512);
+        const nextSrc = s.format === 'procedural' ? renderProceduralToSnapshot(s.proceduralKind, hex, s.orbitState, rw, 512) : renderObjToSnapshot(s.objText, hex, s.orbitState, 512, 512);
         const next = { ...s, src: nextSrc };
         ensureImageLoaded(next);
         return next;
@@ -1057,6 +1260,17 @@ function WhiteboardCanvas() {
   }, []);
   const syncPagesUI = useCallback(() => { setPagesState([...pagesRef.current]); setActivePageIdx(activePageIdxRef.current); }, []);
 
+  // Visual page order always matches Pages & Sections panel (sections in order, then ungrouped)
+  const getOrderedVisualPageIndices = useCallback(() => {
+    const pages = pagesRef.current, secs = sectionsRef.current, order = [];
+    const seen = new Set();
+    for (const sec of secs) {
+      pages.forEach((p, i) => { if (p.sectionId === sec.id) { order.push(i); seen.add(i); } });
+    }
+    pages.forEach((_, i) => { if (!seen.has(i)) order.push(i); });
+    return order;
+  }, []);
+
   const clonePagesMeta = (pages) => pages.map((p) => ({ ...p, camera: p.camera ? { ...p.camera } : { x: 0, y: 0, zoom: DEFAULT_ZOOM } }));
   const cloneSectionsMeta = (secs) => secs.map((s) => ({ ...s }));
 
@@ -1076,7 +1290,7 @@ function WhiteboardCanvas() {
     cameraRef.current = p?.camera ? { ...p.camera } : { x: 0, y: 0, zoom: DEFAULT_ZOOM };
     const nextSecs = cloneSectionsMeta(secsSnap);
     sectionsRef.current = nextSecs; setSections(nextSecs);
-    selectedIdsRef.current.clear(); pivotRef.current = null;
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null;
     setSelectedPageIds(new Set()); setEditingText(null); setEditingModel(null); setModelAutoSpin(false); setModelAutoPlayAnim(false);
     markDirty(true); syncPagesUI(); syncFlags(); needsRenderRef.current = true;
   }, [ensureImageLoaded, markDirty, pruneBgModelsToCurrentPage, syncFlags, syncPagesUI]);
@@ -1089,7 +1303,8 @@ function WhiteboardCanvas() {
     strokesRef.current = p.strokes || []; strokesRef.current.forEach(ensureImageLoaded);
     pruneBgModelsToCurrentPage();
     cameraRef.current = p.camera ? { ...p.camera } : { x: 0, y: 0, zoom: DEFAULT_ZOOM };
-    selectedIdsRef.current.clear(); pivotRef.current = null; activeStrokeRef.current = null; lassoRef.current = null; polygonDraftRef.current = null;
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null;
+    activeStrokeRef.current = null; lassoRef.current = null; marqueeRectRef.current = null; polygonDraftRef.current = null;
     setEditingText(null); setEditingModel(null); setModelAutoSpin(false); setModelAutoPlayAnim(false); syncPagesUI(); syncFlags(); needsRenderRef.current = true;
   }, [captureLiveModelsOnCurrentPage, ensureImageLoaded, pruneBgModelsToCurrentPage, syncActivePageFromRefs, syncFlags, syncPagesUI]);
 
@@ -1103,8 +1318,24 @@ function WhiteboardCanvas() {
     pagesRef.current = nextPages; markDirty(true); switchToPage(insertIdx); showToast(`Page ${insertIdx + 1} added`);
   }, [markDirty, pushDocHistory, showToast, switchToPage, syncActivePageFromRefs]);
 
-  const handlePrevPage = useCallback(() => { if (activePageIdxRef.current > 0) switchToPage(activePageIdxRef.current - 1); }, [switchToPage]);
-  const handleNextPage = useCallback(() => { if (activePageIdxRef.current < pagesRef.current.length - 1) switchToPage(activePageIdxRef.current + 1); }, [switchToPage]);
+  const handlePrevPage = useCallback(() => {
+    const order = getOrderedVisualPageIndices();
+    const pos = order.indexOf(activePageIdxRef.current);
+    if (pos > 0) switchToPage(order[pos - 1]);
+  }, [getOrderedVisualPageIndices, switchToPage]);
+
+  const handleNextPage = useCallback(() => {
+    const order = getOrderedVisualPageIndices();
+    const pos = order.indexOf(activePageIdxRef.current);
+    if (pos !== -1 && pos < order.length - 1) {
+      switchToPage(order[pos + 1]);
+      return;
+    }
+    // Already at the very last page: add 1 blank page ONLY if current last page has content
+    if (strokesRef.current.length > 0) {
+      handleAddBlankPage();
+    }
+  }, [getOrderedVisualPageIndices, handleAddBlankPage, switchToPage]);
 
   const handleDuplicatePage = useCallback((pageIdx) => {
     captureLiveModelsOnCurrentPage(); syncActivePageFromRefs(); const src = pagesRef.current[pageIdx]; if (!src) return;
@@ -1297,7 +1528,7 @@ function WhiteboardCanvas() {
     pagesRef.current = loadedPages; activePageIdxRef.current = startIdx;
     docHistoryRef.current = { past: [], future: [] };
     strokesRef.current = loadedPages[startIdx].strokes; cameraRef.current = { ...loadedPages[startIdx].camera };
-    selectedIdsRef.current.clear(); pivotRef.current = null;
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null;
     setSelectedPageIds(new Set()); lastClickedPageIdRef.current = null;
     setEditingModel(null); setModelAutoSpin(false); setModelAutoPlayAnim(false);
     currentBoardIdRef.current = makeId(); currentBoardNameRef.current = displayName || 'Untitled';
@@ -1310,18 +1541,20 @@ function WhiteboardCanvas() {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || '{}');
       if (p.theme && CANVAS_THEMES[p.theme]) setTheme(p.theme);
-      if (['none', 'dots', 'lines'].includes(p.gridMode)) setGridMode(p.gridMode);
+      if (['none', 'dots', 'lines', 'horizontal'].includes(p.gridMode)) setGridMode(p.gridMode);
       if (DOCK_POSITIONS.includes(p.dockPosition)) setDockPosition(p.dockPosition);
       if (typeof p.showDirtyDot === 'boolean') setShowDirtyDot(p.showDirtyDot);
       if (typeof p.showClock === 'boolean') setShowClock(p.showClock);
-      if (p.swatchColors && typeof p.swatchColors === 'object') {
-        setSwatchColors((prev) => ({
-          yellow: isHexColor(p.swatchColors.yellow) ? p.swatchColors.yellow : prev.yellow,
-          green: isHexColor(p.swatchColors.green) ? p.swatchColors.green : prev.green,
-          pink: isHexColor(p.swatchColors.pink) ? p.swatchColors.pink : prev.pink,
-          custom: isHexColor(p.swatchColors.custom) ? p.swatchColors.custom : prev.custom,
-        }));
-      } else if (isHexColor(p.customColorHex)) setSwatchColors((prev) => ({ ...prev, custom: p.customColorHex }));
+      if (typeof p.ghostStylusEnabled === 'boolean') setGhostStylusEnabled(p.ghostStylusEnabled);
+      if (typeof p.penTrailEnabled === 'boolean') setPenTrailEnabled(p.penTrailEnabled);
+      if (typeof p.penTrailThickness === 'number') setPenTrailThickness(p.penTrailThickness);
+      if (typeof p.penTrailLength === 'number') setPenTrailLength(p.penTrailLength);
+      if (p.laserMode === 'trail' || p.laserMode === 'dot') setLaserMode(p.laserMode);
+      if (typeof p.laserThickness === 'number') setLaserThickness(p.laserThickness);
+      if (typeof p.laserDuration === 'number') setLaserDuration(p.laserDuration);
+      if (p.customSwatchOverrides && typeof p.customSwatchOverrides === 'object') {
+        setCustomSwatchOverrides({ dark: p.customSwatchOverrides.dark || {}, light: p.customSwatchOverrides.light || {} });
+      }
     } catch {}
     refreshRecentFiles(); syncFlags(); needsRenderRef.current = true;
 
@@ -1387,6 +1620,7 @@ function WhiteboardCanvas() {
       if (typeof unlistenClose === 'function') unlistenClose();
       if (glbRecolorTimerRef.current) clearTimeout(glbRecolorTimerRef.current);
       if (wheelHoverTimerRef.current) clearTimeout(wheelHoverTimerRef.current);
+      if (toolHoverTimerRef.current) clearTimeout(toolHoverTimerRef.current);
       pruneBackgroundModels(new Set());
     };
   }, [loadParsedBoard, refreshRecentFiles, registerRecentFile, showToast, syncFlags]);
@@ -1418,8 +1652,8 @@ function WhiteboardCanvas() {
     const first = createBlankPage('Page 1', null);
     pagesRef.current = [first]; activePageIdxRef.current = 0; setSections([]); sectionsRef.current = [];
     docHistoryRef.current = { past: [], future: [] }; strokesRef.current = first.strokes; cameraRef.current = { ...first.camera };
-    selectedIdsRef.current.clear(); pivotRef.current = null; markDirty(false);
-    setSelectedPageIds(new Set()); lastClickedPageIdRef.current = null; setPageOverviewOpen(false); setColorWheelOpen(false);
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null; markDirty(false);
+    setSelectedPageIds(new Set()); lastClickedPageIdRef.current = null; setPageOverviewOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null);
     setEditingModel(null); setModelAutoSpin(false); setModelAutoPlayAnim(false);
     syncPagesUI(); syncFlags(); needsRenderRef.current = true;
   }, [markDirty, syncFlags, syncPagesUI]);
@@ -1448,7 +1682,7 @@ function WhiteboardCanvas() {
     await removeRecentFile(entry.id); showToast('File not found');
   }, [loadParsedBoard, registerRecentFile, removeRecentFile, showToast]);
 
-  useEffect(() => { saveToStorage(); }, [theme, gridMode, dockPosition, swatchColors, showDirtyDot, showClock, saveToStorage]);
+  useEffect(() => { saveToStorage(); }, [theme, gridMode, dockPosition, customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserMode, laserThickness, laserDuration, saveToStorage]);
   const screenToWorld = useCallback((sx, sy) => ({ x: (sx - cameraRef.current.x) / cameraRef.current.zoom, y: (sy - cameraRef.current.y) / cameraRef.current.zoom }), []);
 
   const consumeNextShapeColor = useCallback(() => {
@@ -1457,9 +1691,16 @@ function WhiteboardCanvas() {
     return col;
   }, []);
 
+  const consumeRandomHighContrastColor = useCallback(() => {
+    const hex = getRandomContrastingColor(stateRef.current.theme, lastRandomAccentHexRef.current);
+    lastRandomAccentHexRef.current = hex;
+    return hex;
+  }, []);
+
   const activateShapeTool = useCallback((shapeTool, { oneShot = false, toastLabel = null } = {}) => {
     if (editingModelRef.current) { modelViewerCommitRef.current?.(); selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; }
     polygonDraftRef.current = null;
+    isolatedGroupIdRef.current = null;
     if (oneShot && !['rect', 'circle', ...PROCEDURAL_3D_TOOLS].includes(stateRef.current.tool)) prevToolBeforeOneShotRef.current = stateRef.current.tool;
     const c = getContrastingShapeColor(stateRef.current.toolColors.draw, stateRef.current.toolColors.shape);
     setToolColors((prev) => (prev.shape === c ? prev : { ...prev, shape: c })); setTool(shapeTool); if (toastLabel) showToast(toastLabel);
@@ -1479,6 +1720,7 @@ function WhiteboardCanvas() {
   }, [clearPieTimers]);
   const selectToolFromPie = useCallback((id) => {
     laserHoverTrailRef.current = []; if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; laserLastActivityRef.current = performance.now(); }
+    if (id === 'calculator') { setCalculatorOpen((p) => !p); closePieMenuClockwise(); return; }
     if (id === 'arrow') activateShapeTool('arrow', { oneShot: false, toastLabel: 'Arrow Tool' });
     else if (id === 'resistor') activateShapeTool('resistor', { oneShot: false, toastLabel: 'Resistor Tool' });
     else if (id === 'polygon') activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool (Click vertices)' });
@@ -1494,7 +1736,7 @@ function WhiteboardCanvas() {
   useEffect(() => () => clearPieTimers(), [clearPieTimers]);
 
   const clearHamburgerTimers = useCallback(() => { if (hamburgerOpenTimerRef.current) { clearTimeout(hamburgerOpenTimerRef.current); hamburgerOpenTimerRef.current = null; } if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; } }, []);
-  const isUserActivelyDrawing = useCallback(() => Boolean(activeStrokeRef.current || activeLaserRef.current || isPanningRef.current || transformStateRef.current || insertSpaceRef.current || lassoRef.current || preEraseSnapshotRef.current !== null || editingTextRef.current || polygonDraftRef.current), []);
+  const isUserActivelyDrawing = useCallback(() => Boolean(activeStrokeRef.current || activeLaserRef.current || isPanningRef.current || transformStateRef.current || insertSpaceRef.current || lassoRef.current || marqueeRectRef.current || preEraseSnapshotRef.current !== null || editingTextRef.current || polygonDraftRef.current), []);
   const openHamburgerAtButton = useCallback(() => { if (hamburgerBtnRef.current) { const r = hamburgerBtnRef.current.getBoundingClientRect(); setHamburgerAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } setHamburgerOpen(true); }, []);
   const handleHamburgerButtonEnter = useCallback((e) => {
     if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; }
@@ -1509,8 +1751,20 @@ function WhiteboardCanvas() {
   }, []);
   const handleHamburgerPanelEnter = useCallback(() => { if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; } }, []);
   const handleHamburgerToggleClick = useCallback(() => { clearHamburgerTimers(); if (hamburgerOpen) setHamburgerOpen(false); else openHamburgerAtButton(); }, [clearHamburgerTimers, hamburgerOpen, openHamburgerAtButton]);
-  useEffect(() => { if (focusMode) { clearHamburgerTimers(); setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false); } }, [focusMode, clearHamburgerTimers]);
+  useEffect(() => { if (focusMode) { clearHamburgerTimers(); setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null); } }, [focusMode, clearHamburgerTimers]);
   useEffect(() => () => clearHamburgerTimers(), [clearHamburgerTimers]);
+
+  const clearToolHoverTimer = useCallback(() => { if (toolHoverTimerRef.current) { clearTimeout(toolHoverTimerRef.current); toolHoverTimerRef.current = null; } }, []);
+  const openToolSettingsFor = useCallback((tid) => {
+    const btn = toolBtnRefs.current[tid];
+    if (btn) { const r = btn.getBoundingClientRect(); setToolSettingsAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }
+    selectToolCleanly(tid);
+    setToolSettingsOpen(tid);
+  }, [selectToolCleanly]);
+  const handleToolHoverEnter = useCallback((tid, e) => {
+    clearToolHoverTimer(); if (e.buttons !== 0 || isUserActivelyDrawing()) return;
+    toolHoverTimerRef.current = setTimeout(() => { toolHoverTimerRef.current = null; if (!isUserActivelyDrawing()) openToolSettingsFor(tid); }, 1500);
+  }, [clearToolHoverTimer, isUserActivelyDrawing, openToolSettingsFor]);
 
   const stopModelBackgroundField = useCallback((modelId, field) => {
     const curTheme = stateRef.current.theme;
@@ -1576,15 +1830,17 @@ function WhiteboardCanvas() {
 
   const handleGroupSelected = useCallback(() => {
     const sel = selectedIdsRef.current; if (!sel.size) return;
-    const items = strokesRef.current.filter((s) => sel.has(s.id)); if (!items.length) return;
-    const fg = items[0].groupId;
-    if (fg && items.every((s) => s.groupId === fg)) { commitStrokes(strokesRef.current.map((s) => (sel.has(s.id) ? { ...s, groupId: undefined } : s))); showToast('Ungrouped'); return; }
-    if (items.length < 2) return;
-    const ng = `grp_${makeId()}`; commitStrokes(strokesRef.current.map((s) => (sel.has(s.id) ? { ...s, groupId: ng } : s))); showToast(`Grouped ${items.length} items`);
+    const items = strokesRef.current.filter((s) => sel.has(s.id)); if (items.length < 2) return;
+    const ng = `grp_${makeId()}`;
+    commitStrokes(strokesRef.current.map((s) => (sel.has(s.id) ? { ...s, groupId: ng } : s)));
+    isolatedGroupIdRef.current = null;
+    showToast(`Grouped ${items.length} items`);
   }, [commitStrokes, showToast]);
   const handleUngroupSelected = useCallback(() => {
     const sel = selectedIdsRef.current; if (!sel.size || !strokesRef.current.some((s) => sel.has(s.id) && s.groupId)) return;
-    commitStrokes(strokesRef.current.map((s) => (sel.has(s.id) && s.groupId ? { ...s, groupId: undefined } : s))); showToast('Ungrouped');
+    commitStrokes(strokesRef.current.map((s) => (sel.has(s.id) && s.groupId ? { ...s, groupId: undefined } : s)));
+    isolatedGroupIdRef.current = null;
+    showToast('Ungrouped');
   }, [commitStrokes, showToast]);
 
   const commitEditingText = useCallback((draft) => {
@@ -1605,14 +1861,20 @@ function WhiteboardCanvas() {
   }, [applyStyleToSelected]);
 
   const clearWheelHoverTimer = useCallback(() => { if (wheelHoverTimerRef.current) { clearTimeout(wheelHoverTimerRef.current); wheelHoverTimerRef.current = null; } }, []);
+  const getSlotActiveColor = useCallback((slotId) => {
+    const mode = isDarkTheme(stateRef.current.theme) ? 'dark' : 'light';
+    const def = getThemeSwatchDefaults(stateRef.current.theme)[slotId];
+    return customSwatchOverrides[mode]?.[slotId] || def;
+  }, [customSwatchOverrides]);
+
   const openColorWheelForSlot = useCallback((slotId) => {
     const btn = swatchBtnRefs.current[slotId];
     if (btn) { const r = btn.getBoundingClientRect(); setColorWheelAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }
     setWheelSlotId(slotId);
-    handleSelectColor(stateRef.current.swatchColors?.[slotId] || DEFAULT_SWATCH_COLORS[slotId] || DEFAULT_SWATCH_COLORS.custom);
+    handleSelectColor(getSlotActiveColor(slotId));
     wheelHistoryPushedRef.current = false; setColorWheelOpen(true);
-  }, [handleSelectColor]);
-  const handleWheelSwatchClick = useCallback((slotId) => { clearWheelHoverTimer(); handleSelectColor(stateRef.current.swatchColors?.[slotId] || DEFAULT_SWATCH_COLORS[slotId] || DEFAULT_SWATCH_COLORS.custom); setColorWheelOpen(false); }, [clearWheelHoverTimer, handleSelectColor]);
+  }, [getSlotActiveColor, handleSelectColor]);
+  const handleWheelSwatchClick = useCallback((slotId) => { clearWheelHoverTimer(); handleSelectColor(getSlotActiveColor(slotId)); setColorWheelOpen(false); }, [clearWheelHoverTimer, getSlotActiveColor, handleSelectColor]);
   const handleWheelSwatchDoubleClick = useCallback((slotId) => { clearWheelHoverTimer(); openColorWheelForSlot(slotId); }, [clearWheelHoverTimer, openColorWheelForSlot]);
   const handleWheelSwatchEnter = useCallback((slotId, e) => {
     clearWheelHoverTimer(); if (e.buttons !== 0 || isUserActivelyDrawing()) return;
@@ -1621,7 +1883,8 @@ function WhiteboardCanvas() {
 
   const handleCustomColorWheelChange = useCallback((hex) => {
     const targetSlot = stateRef.current.wheelSlotId || 'custom';
-    setSwatchColors((prev) => ({ ...prev, [targetSlot]: hex }));
+    const mode = isDarkTheme(stateRef.current.theme) ? 'dark' : 'light';
+    setCustomSwatchOverrides((prev) => ({ ...prev, [mode]: { ...(prev[mode] || {}), [targetSlot]: hex } }));
     const t = stateRef.current.tool;
     const k = t === 'highlighter' ? 'highlighter' : t === 'laser' ? 'laser' : t === 'pencil' ? 'pencil' : SHAPE_TOOL_IDS.includes(t) ? 'shape' : 'draw';
     setToolColors((p) => ({ ...p, [k]: hex }));
@@ -1668,15 +1931,21 @@ function WhiteboardCanvas() {
   }, [ensureImageLoaded, markDirty, pushDocHistory, refreshGlbSnapshotsForIds, syncFlags]);
 
   const handleResetColorSlot = useCallback((slotId) => {
-    const defHex = DEFAULT_SWATCH_COLORS[slotId]; if (!defHex) return;
-    setSwatchColors((prev) => ({ ...prev, [slotId]: defHex }));
-    handleSelectColor(defHex); showToast('Color reset to default');
+    const mode = isDarkTheme(stateRef.current.theme) ? 'dark' : 'light';
+    const defHex = getThemeSwatchDefaults(stateRef.current.theme)[slotId];
+    if (!defHex) return;
+    setCustomSwatchOverrides((prev) => {
+      const nextMode = { ...(prev[mode] || {}) };
+      delete nextMode[slotId];
+      return { ...prev, [mode]: nextMode };
+    });
+    handleSelectColor(defHex); showToast('Color reset to theme default');
   }, [handleSelectColor, showToast]);
 
   const handleSelectSize = useCallback((s) => { setStrokeSize(s); if (selectedIdsRef.current.size > 0) applyStyleToSelected({ size: s }); }, [applyStyleToSelected]);
   const handleCycleDash = useCallback(() => { const n = DASH_STYLES[(DASH_STYLES.findIndex((d) => d.id === stateRef.current.dashStyle) + 1) % DASH_STYLES.length].id; setDashStyle(n); if (selectedIdsRef.current.size > 0) applyStyleToSelected({ dash: n }); }, [applyStyleToSelected]);
   const handleCycleFill = useCallback(() => { const n = FILL_MODES[(FILL_MODES.findIndex((f) => f.id === stateRef.current.fillMode) + 1) % FILL_MODES.length].id; setFillMode(n); if (selectedIdsRef.current.size > 0) applyStyleToSelected({ fill: n }); showToast(`Fill: ${FILL_MODES.find((f) => f.id === n)?.label}`); }, [applyStyleToSelected, showToast]);
-  const handleCycleDockPosition = useCallback(() => { const n = DOCK_POSITIONS[(DOCK_POSITIONS.indexOf(stateRef.current.dockPosition) + 1) % DOCK_POSITIONS.length]; setHamburgerOpen(false); setColorWheelOpen(false); setDockPosition(n); showToast(`Dock: ${n.charAt(0).toUpperCase() + n.slice(1)}`); }, [showToast]);
+  const handleCycleDockPosition = useCallback(() => { const n = DOCK_POSITIONS[(DOCK_POSITIONS.indexOf(stateRef.current.dockPosition) + 1) % DOCK_POSITIONS.length]; setHamburgerOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null); setDockPosition(n); showToast(`Dock: ${n.charAt(0).toUpperCase() + n.slice(1)}`); }, [showToast]);
   const handleCycleTheme = useCallback(() => { const n = THEME_ORDER[(THEME_ORDER.indexOf(stateRef.current.theme) + 1) % THEME_ORDER.length]; setTheme(n); showToast(`Theme: ${CANVAS_THEMES[n].label}`); }, [showToast]);
 
   const handleUndo = useCallback(() => {
@@ -1688,7 +1957,7 @@ function WhiteboardCanvas() {
     strokesRef.current = entry.prevStrokes;
     if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = entry.prevStrokes;
     strokesRef.current.forEach(ensureImageLoaded); pruneBgModelsToCurrentPage();
-    selectedIdsRef.current.clear(); pivotRef.current = null; markDirty(true); needsRenderRef.current = true; syncFlags();
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null; markDirty(true); needsRenderRef.current = true; syncFlags();
   }, [applyStructureSnapshot, ensureImageLoaded, markDirty, pruneBgModelsToCurrentPage, switchToPage, syncFlags]);
 
   const handleRedo = useCallback(() => {
@@ -1700,15 +1969,21 @@ function WhiteboardCanvas() {
     strokesRef.current = entry.nextStrokes;
     if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = entry.nextStrokes;
     strokesRef.current.forEach(ensureImageLoaded); pruneBgModelsToCurrentPage();
-    selectedIdsRef.current.clear(); pivotRef.current = null; markDirty(true); needsRenderRef.current = true; syncFlags();
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null; markDirty(true); needsRenderRef.current = true; syncFlags();
   }, [applyStructureSnapshot, ensureImageLoaded, markDirty, pruneBgModelsToCurrentPage, switchToPage, syncFlags]);
 
-  const handleClearCanvas = useCallback(() => { if (!strokesRef.current.length) return; selectedIdsRef.current.clear(); pivotRef.current = null; pruneBackgroundModels(new Set()); commitStrokes([]); showToast('Page Cleared'); }, [commitStrokes, showToast]);
+  const handleClearCanvas = useCallback(() => { if (!strokesRef.current.length) return; selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null; pruneBackgroundModels(new Set()); commitStrokes([]); showToast('Page Cleared'); }, [commitStrokes, showToast]);
 
   const zoomAtPoint = useCallback((f, sx, sy) => { const cam = cameraRef.current, nz = Math.max(0.1, Math.min(8, cam.zoom * f)); cam.x = sx - ((sx - cam.x) / cam.zoom) * nz; cam.y = sy - ((sy - cam.y) / cam.zoom) * nz; cam.zoom = nz; needsRenderRef.current = true; syncFlags(); }, [syncFlags]);
   const handleZoomIn = useCallback(() => zoomAtPoint(1.2, window.innerWidth * 0.5, window.innerHeight * 0.5), [zoomAtPoint]);
   const handleZoomOut = useCallback(() => zoomAtPoint(1 / 1.2, window.innerWidth * 0.5, window.innerHeight * 0.5), [zoomAtPoint]);
-  const handleZoomReset = useCallback(() => { const cam = cameraRef.current, cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.5; cam.x = cx - (cx - cam.x) / cam.zoom; cam.y = cy - (cy - cam.y) / cam.zoom; cam.zoom = 1; needsRenderRef.current = true; syncFlags(); }, [syncFlags]);
+  const handleZoomReset = useCallback(() => {
+    const cam = cameraRef.current, cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.5;
+    cam.x = cx - ((cx - cam.x) / cam.zoom) * BASE_VIEW_SCALE;
+    cam.y = cy - ((cy - cam.y) / cam.zoom) * BASE_VIEW_SCALE;
+    cam.zoom = BASE_VIEW_SCALE;
+    needsRenderRef.current = true; syncFlags();
+  }, [syncFlags]);
   const handleZoomFitSelected = useCallback(() => {
     const b = getCombinedBounds(strokesRef.current.filter((s) => selectedIdsRef.current.has(s.id))); if (!b) { showToast('Select object(s) first'); return; }
     const pad = Math.max(96, Math.min(window.innerWidth, window.innerHeight) * 0.14), bw = Math.max(10, b.maxX - b.minX), bh = Math.max(10, b.maxY - b.minY);
@@ -1720,9 +1995,24 @@ function WhiteboardCanvas() {
     if (!selectedIdsRef.current.size) return;
     for (const id of selectedIdsRef.current) disposeBackgroundModel(id);
     const next = strokesRef.current.filter((s) => !selectedIdsRef.current.has(s.id));
-    selectedIdsRef.current.clear();
-    pivotRef.current = null; commitStrokes(next);
+    selectedIdsRef.current.clear(); pivotRef.current = null; commitStrokes(next);
   }, [commitStrokes]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    const src = strokesRef.current.filter((s) => selectedIdsRef.current.has(s.id));
+    if (!src.length) return;
+    const offset = 24 / cameraRef.current.zoom, gMap = new Map();
+    const cloned = src.map((s) => {
+      let gid;
+      if (s.groupId) { if (!gMap.has(s.groupId)) gMap.set(s.groupId, `grp_${makeId()}`); gid = gMap.get(s.groupId); }
+      const c = translateItem({ ...cloneStrokeItem(s), id: makeId(), groupId: gid, locked: false }, offset, offset);
+      ensureImageLoaded(c); return c;
+    });
+    selectedIdsRef.current = new Set(cloned.map((s) => s.id));
+    pivotRef.current = cloned[0]?.pivot ? { ...cloned[0].pivot } : null;
+    commitStrokes([...strokesRef.current, ...cloned]);
+    showToast(`Duplicated ${cloned.length} item(s)`);
+  }, [commitStrokes, ensureImageLoaded, showToast]);
 
   const handleToggleLockSelected = useCallback((forceLock = null) => {
     const sel = selectedIdsRef.current; if (!sel.size) return;
@@ -1759,7 +2049,7 @@ function WhiteboardCanvas() {
       dash: d.dash,
       fill: isClosed ? d.fill : 'none',
       closed: isClosed,
-      showVertices: true,
+      straightVerts: true,
       snapped: true,
       points: d.points.map((p) => ({ x: p.x, y: p.y, p: 0.56 })),
     };
@@ -1811,7 +2101,7 @@ function WhiteboardCanvas() {
       const rawColId = stateRef.current.toolColors.draw || 'ink';
       const colId = rawColId === 'ink' ? 'yellow' : rawColId;
       const colorHex = getAdaptiveColor(colId, stateRef.current.theme);
-      const orbitState = { theta: 0.65, phi: 1.15, distance: 4.2, panX: 0, panY: 0, wireframe: false, spinning: false };
+      const orbitState = { theta: 0.65, phi: 1.15, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false };
       const snapshotUrl = renderObjToSnapshot(objText, colorHex, orbitState, 512, 512);
       const cam = cameraRef.current;
       const size = (Math.min(window.innerWidth, window.innerHeight) * 0.45) / cam.zoom;
@@ -1837,7 +2127,7 @@ function WhiteboardCanvas() {
       const rawColId = stateRef.current.toolColors.draw || 'ink';
       const colId = rawColId === 'ink' ? 'yellow' : rawColId;
       const colorHex = getAdaptiveColor(colId, stateRef.current.theme);
-      const orbitState = { theta: 0.65, phi: 1.15, distance: 4.2, panX: 0, panY: 0, wireframe: false, spinning: false };
+      const orbitState = { theta: 0.65, phi: 1.15, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false };
       const { dataUrl, hasAnimations, duration } = await renderModelToSnapshot({ format: 'glb', glbBuffer: buffer }, colorHex, orbitState, 0, 512, 512);
       const cam = cameraRef.current;
       const size = (Math.min(window.innerWidth, window.innerHeight) * 0.45) / cam.zoom;
@@ -2089,6 +2379,26 @@ function WhiteboardCanvas() {
     for (const s of items) if (s.type !== 'image' && s.type !== 'model3d' && s.type !== 'highlighter') drawStroke(ctx, s, stateRef.current.theme, imageCacheRef.current);
     ctx.restore();
 
+    // Subtle 6% diagonal watermark unless disabled with valid code
+    if (!stateRef.current.watermarkDisabled) {
+      ctx.save();
+      ctx.fillStyle = inkColor;
+      ctx.globalAlpha = 0.06;
+      const wmSize = Math.max(26, Math.min(54, Math.round(Math.min(exportW, exportH) * 0.055)));
+      ctx.font = `700 ${wmSize}px ${TEXT_FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const stepX = Math.max(360, wmSize * 12), stepY = Math.max(220, wmSize * 6);
+      ctx.translate(exportW * 0.5, exportH * 0.5);
+      ctx.rotate(-Math.PI / 6);
+      for (let wy = -exportH; wy <= exportH; wy += stepY) {
+        for (let wx = -exportW; wx <= exportW; wx += stepX) {
+          ctx.fillText('Physics by Shahrukh sir', wx, wy);
+        }
+      }
+      ctx.restore();
+    }
+
     if (topHeaderH > 0) {
       ctx.save(); ctx.fillStyle = tObj.bg; ctx.globalAlpha = 0.92; ctx.fillRect(0, 0, exportW, topHeaderH - 4);
       ctx.globalAlpha = 1; ctx.fillStyle = inkColor; ctx.font = `700 32px ${TEXT_FONT_FAMILY}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -2103,6 +2413,12 @@ function WhiteboardCanvas() {
     const label = entry.sectionName ? `${entry.sectionName} (${entry.sectionPageNum}/${entry.sectionTotalPages})   •   ${entry.globalPageNum}/${entry.totalPages}` : `${entry.globalPageNum}/${entry.totalPages}`;
     ctx.fillText(label, exportW - 28, exportH - bottomFooterH * 0.45); ctx.restore();
     ctx.restore(); return off;
+  }, []);
+
+  const revealExportedFile = useCallback((filePath) => {
+    const tauri = getTauriApi();
+    const inv = tauri?.core?.invoke || tauri?.tauri?.invoke;
+    if (inv && filePath) inv('reveal_in_folder', { path: filePath }).catch(() => {});
   }, []);
 
   const handleExportPng = useCallback(async () => {
@@ -2121,29 +2437,29 @@ function WhiteboardCanvas() {
     });
     const url = master.toDataURL('image/png'), bytes = dataUrlToUint8Array(url), fileName = `SrkNotes-${Date.now()}.png`, tauri = getTauriApi();
     if (tauri?.dialog?.save && tauri?.fs?.writeFile) {
-      try { const tp = await tauri.dialog.save({ defaultPath: fileName, filters: [{ name: 'PNG Image', extensions: ['png'] }] }); if (!tp) return; await tauri.fs.writeFile(tp, bytes); showToast(`Exported ${ordered.length}-page PNG`); } catch { showToast('PNG export failed'); }
+      try { const tp = await tauri.dialog.save({ defaultPath: fileName, filters: [{ name: 'PNG Image', extensions: ['png'] }] }); if (!tp) return; await tauri.fs.writeFile(tp, bytes); revealExportedFile(tp); showToast(`Exported ${ordered.length}-page PNG`); } catch { showToast('PNG export failed'); }
       return;
     }
     await triggerBrowserDownloadOrShare(new Blob([bytes], { type: 'image/png' }), fileName, 'image/png');
     showToast(`Exported ${ordered.length}-page PNG`);
-  }, [getOrderedExportPages, renderExportPageCanvas, showToast]);
+  }, [getOrderedExportPages, renderExportPageCanvas, revealExportedFile, showToast]);
 
   const handleExportPdf = useCallback(async () => {
     const ordered = getOrderedExportPages();
     const pageImages = ordered.map((e) => { const c = renderExportPageCanvas(e); return { jpegUrl: c.toDataURL('image/jpeg', 0.92), width: c.width, height: c.height }; });
     const pdfBytes = buildMultiPagePdfBytes(pageImages), fileName = `SrkNotes-${Date.now()}.pdf`, tauri = getTauriApi();
     if (tauri?.dialog?.save && tauri?.fs?.writeFile) {
-      try { const tp = await tauri.dialog.save({ defaultPath: fileName, filters: [{ name: 'PDF Document', extensions: ['pdf'] }] }); if (!tp) return; await tauri.fs.writeFile(tp, pdfBytes); showToast(`Exported ${pageImages.length}-page PDF`); } catch { showToast('PDF export failed'); }
+      try { const tp = await tauri.dialog.save({ defaultPath: fileName, filters: [{ name: 'PDF Document', extensions: ['pdf'] }] }); if (!tp) return; await tauri.fs.writeFile(tp, pdfBytes); revealExportedFile(tp); showToast(`Exported ${pageImages.length}-page PDF`); } catch { showToast('PDF export failed'); }
       return;
     }
     await triggerBrowserDownloadOrShare(new Blob([pdfBytes], { type: 'application/pdf' }), fileName, 'application/pdf');
     showToast(`Exported ${pageImages.length}-page PDF`);
-  }, [getOrderedExportPages, renderExportPageCanvas, showToast]);
+  }, [getOrderedExportPages, renderExportPageCanvas, revealExportedFile, showToast]);
 
   const pieCount = RADIAL_PIE_ITEMS.length;
   const pieStepDeg = 360 / pieCount;
   const minViewport = typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 800;
-  const pieRadius = Math.max(82, Math.min(122, Math.round(minViewport * 0.145))), pieItemSize = Math.max(32, Math.min(40, Math.round(pieRadius * 0.34)));
+  const pieRadius = Math.max(86, Math.min(126, Math.round(minViewport * 0.15))), pieItemSize = Math.max(32, Math.min(40, Math.round(pieRadius * 0.33)));
 
   useEffect(() => {
     if (!pieMenu || pieMenu.closing) return;
@@ -2182,12 +2498,15 @@ function WhiteboardCanvas() {
       const now = performance.now(), width = window.innerWidth, height = window.innerHeight, cam = cameraRef.current;
       const vb = { minX: -cam.x / cam.zoom - 40, minY: -cam.y / cam.zoom - 40, maxX: (width - cam.x) / cam.zoom + 40, maxY: (height - cam.y) / cam.zoom + 40 };
 
-      const hasE = eraserTrailRef.current.length > 0, hasL = laserStrokesRef.current.length > 0 || activeLaserRef.current !== null, hasLH = laserHoverTrailRef.current.length > 0;
+      const hasE = eraserTrailRef.current.length > 0;
+      const hasL = laserStrokesRef.current.length > 0 || activeLaserRef.current !== null || spotlightLaserRef.current.active || spotlightLaserRef.current.trail.length > 0;
+      const hasLH = laserHoverTrailRef.current.length > 0;
+      const ghostOn = stateRef.current.ghostStylusEnabled && (stateRef.current.tool === 'draw' || stateRef.current.tool === 'pencil') && ghostStylusPosRef.current.visible;
       const docVisible = typeof document === 'undefined' || !document.hidden;
       const hasVisibleLive3D = docVisible && strokesRef.current.some((s) => isModelLivePlaying(s) && s.id !== stateRef.current.editingModelId && boxesIntersect(s.bounds || computeBounds(s), vb));
       const dueForLive3D = hasVisibleLive3D && now - lastLive3DFrame >= 32;
 
-      if (!needsRenderRef.current && !hasE && !hasL && !hasLH && !dueForLive3D) return;
+      if (!needsRenderRef.current && !hasE && !hasL && !hasLH && !ghostOn && !dueForLive3D) return;
       needsRenderRef.current = false;
       if (hasVisibleLive3D) lastLive3DFrame = now;
 
@@ -2218,10 +2537,10 @@ function WhiteboardCanvas() {
           ctx.beginPath(); ctx.moveTo(pd.points[pd.points.length - 1].x, pd.points[pd.points.length - 1].y); ctx.lineTo(pd.hoverPt.x, pd.hoverPt.y); ctx.stroke();
           ctx.setLineDash([]); ctx.globalAlpha = 1;
         }
-        const vr = Math.max(3, (pd.size || 4) * 0.72);
-        for (let i = 0; i < pd.points.length; i++) { ctx.beginPath(); ctx.arc(pd.points[i].x, pd.points[i].y, i === 0 ? Math.max(vr, 5 / cam.zoom) : vr, 0, Math.PI * 2); ctx.fill(); }
-        if (pd.points.length >= 3 && pd.hoverPt && Math.hypot(pd.hoverPt.x - pd.points[0].x, pd.hoverPt.y - pd.points[0].y) <= 14 / cam.zoom) {
-          ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2 / cam.zoom; ctx.beginPath(); ctx.arc(pd.points[0].x, pd.points[0].y, 11 / cam.zoom, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < pd.points.length; i++) { ctx.beginPath(); ctx.arc(pd.points[i].x, pd.points[i].y, (i === 0 ? 5 : 3) / cam.zoom, 0, Math.PI * 2); ctx.fill(); }
+        if (pd.hoverSnapPt) {
+          ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2 / cam.zoom;
+          ctx.beginPath(); ctx.arc(pd.hoverSnapPt.x, pd.hoverSnapPt.y, 10 / cam.zoom, 0, Math.PI * 2); ctx.stroke();
         }
         ctx.restore();
       }
@@ -2260,6 +2579,13 @@ function WhiteboardCanvas() {
         }
       }
 
+      if (marqueeRectRef.current) {
+        const mr = marqueeRectRef.current;
+        const rx = Math.min(mr.x1, mr.x2), ry = Math.min(mr.y1, mr.y2), rw = Math.abs(mr.x2 - mr.x1), rh = Math.abs(mr.y2 - mr.y1);
+        ctx.save(); ctx.fillStyle = tObj.selectionFill; ctx.strokeStyle = tObj.selectionStroke; ctx.lineWidth = 1.5 / cam.zoom; ctx.setLineDash([5 / cam.zoom, 4 / cam.zoom]);
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh); ctx.restore();
+      }
+
       if (lassoRef.current && lassoRef.current.points.length >= 2) {
         const lPts = lassoRef.current.points;
         ctx.save(); ctx.fillStyle = tObj.selectionFill; ctx.strokeStyle = tObj.selectionStroke; ctx.lineWidth = 1.5 / cam.zoom; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([5 / cam.zoom, 4 / cam.zoom]);
@@ -2267,13 +2593,17 @@ function WhiteboardCanvas() {
       }
 
       if (hasL) {
+        const maxDur = stateRef.current.laserDuration || 1800;
+        const fadeWin = Math.min(450, Math.round(maxDur * 0.28));
+        const holdWin = Math.max(100, maxDur - fadeWin);
         const idle = activeLaserRef.current ? 0 : now - laserLastActivityRef.current;
-        if (idle > 1800) laserStrokesRef.current = [];
+        if (idle > maxDur) laserStrokesRef.current = [];
         else {
-          const a = idle <= 1350 ? 1 : Math.max(0, 1 - (idle - 1350) / 450);
+          const a = idle <= holdWin ? 1 : Math.max(0, 1 - (idle - holdWin) / fadeWin);
+          const lTh = stateRef.current.laserThickness || 7;
           for (const ls of activeLaserRef.current ? [...laserStrokesRef.current, activeLaserRef.current] : laserStrokesRef.current) {
             const pts = ls.points; if (!pts || pts.length < 2) continue; const hex = getAdaptiveColor(ls.colorId, curTheme);
-            ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = a * 0.42; ctx.strokeStyle = hex; ctx.shadowColor = hex; ctx.shadowBlur = 14; ctx.lineWidth = 7 / cam.zoom;
+            ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = a * 0.42; ctx.strokeStyle = hex; ctx.shadowColor = hex; ctx.shadowBlur = 14; ctx.lineWidth = lTh / cam.zoom;
             ctx.beginPath();
             if (ls.closed && pts.length > 2) {
               ctx.moveTo((pts[pts.length - 1].x + pts[0].x) * 0.5, (pts[pts.length - 1].y + pts[0].y) * 0.5);
@@ -2282,7 +2612,28 @@ function WhiteboardCanvas() {
             } else {
               ctx.moveTo(pts[0].x, pts[0].y); for (let k = 1; k < pts.length - 1; k++) ctx.quadraticCurveTo(pts[k].x, pts[k].y, (pts[k].x + pts[k + 1].x) * 0.5, (pts[k].y + pts[k + 1].y) * 0.5); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
             }
-            ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = a * 0.96; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4 / cam.zoom; ctx.stroke(); ctx.restore();
+            ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = a * 0.96; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(1.2, lTh * 0.34) / cam.zoom; ctx.stroke(); ctx.restore();
+          }
+        }
+        // Spotlight Dot Laser mode (short comet tail + glowing pointer dot)
+        const sp = spotlightLaserRef.current;
+        if (sp.trail.length > 0) {
+          const dotLife = Math.min(450, Math.round(maxDur * 0.25));
+          sp.trail = sp.trail.filter((pt) => now - pt.t < dotLife);
+          if (sp.trail.length > 0) {
+            const hex = getAdaptiveColor(sp.colorId, curTheme), lTh = stateRef.current.laserThickness || 7;
+            ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            for (let i = 1; i < sp.trail.length; i++) {
+              const p0 = sp.trail[i - 1], p1 = sp.trail[i], l = Math.max(0, 1 - (now - p1.t) / dotLife);
+              ctx.strokeStyle = hex; ctx.globalAlpha = l * 0.6; ctx.lineWidth = (lTh * l) / cam.zoom;
+              ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+            }
+            const head = sp.trail[sp.trail.length - 1];
+            ctx.fillStyle = hex; ctx.shadowColor = hex; ctx.shadowBlur = 18; ctx.globalAlpha = 0.95;
+            ctx.beginPath(); ctx.arc(head.x, head.y, (lTh * 0.9) / cam.zoom, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0; ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath(); ctx.arc(head.x, head.y, (lTh * 0.42) / cam.zoom, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
           }
         }
       }
@@ -2294,24 +2645,44 @@ function WhiteboardCanvas() {
       }
 
       if (hasLH) {
-        const isLT = laserHoverTrailRef.current[laserHoverTrailRef.current.length - 1]?.kind !== 'draw', LIFE = isLT ? 580 : 480;
-        const ht = laserHoverTrailRef.current.filter((pt) => now - pt.t < LIFE); laserHoverTrailRef.current = ht;
-        if (ht.length > 0) {
-          const hex = isLT ? getAdaptiveColor(stateRef.current.toolColors.laser, curTheme) : getAdaptiveColor(stateRef.current.toolColors.draw, curTheme);
-          ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          for (let i = 1; i < ht.length; i++) {
-            const p0 = ht[i - 1], p1 = ht[i]; if (p0.kind !== p1.kind) continue; const l = Math.max(0, 1 - (now - p1.t) / LIFE), ez = l * l;
-            if (isLT) { ctx.strokeStyle = hex; ctx.globalAlpha = ez * 0.65; ctx.lineWidth = Math.max(0.8, ez * 8.5); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); if (l > 0.35) { ctx.strokeStyle = '#FFFFFF'; ctx.globalAlpha = ez * 0.9; ctx.lineWidth = Math.max(0.5, ez * 2.6); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); } }
-            else { ctx.strokeStyle = hex; ctx.globalAlpha = ez * 0.18; ctx.lineWidth = Math.max(1.2, ez * Math.min(9, Math.max(5.5, (stateRef.current.strokeSize || 4) * 1.3))); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
+        const isLT = laserHoverTrailRef.current[laserHoverTrailRef.current.length - 1]?.kind !== 'draw';
+        if (!isLT && !stateRef.current.penTrailEnabled) {
+          laserHoverTrailRef.current = [];
+        } else {
+          const LIFE = isLT ? Math.min(720, Math.max(260, Math.round((stateRef.current.laserDuration || 1800) * 0.34))) : (stateRef.current.penTrailLength || 480);
+          const ht = laserHoverTrailRef.current.filter((pt) => now - pt.t < LIFE); laserHoverTrailRef.current = ht;
+          if (ht.length > 0) {
+            const hex = isLT ? getAdaptiveColor(stateRef.current.toolColors.laser, curTheme) : getAdaptiveColor(stateRef.current.toolColors.draw, curTheme);
+            const pThScale = stateRef.current.penTrailThickness || 1;
+            const lTh = stateRef.current.laserThickness || 7;
+            ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            for (let i = 1; i < ht.length; i++) {
+              const p0 = ht[i - 1], p1 = ht[i]; if (p0.kind !== p1.kind) continue; const l = Math.max(0, 1 - (now - p1.t) / LIFE), ez = l * l;
+              if (isLT) { ctx.strokeStyle = hex; ctx.globalAlpha = ez * 0.65; ctx.lineWidth = Math.max(0.8, ez * (lTh * 1.2)); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); if (l > 0.35) { ctx.strokeStyle = '#FFFFFF'; ctx.globalAlpha = ez * 0.9; ctx.lineWidth = Math.max(0.5, ez * (lTh * 0.36)); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); } }
+              else { ctx.strokeStyle = hex; ctx.globalAlpha = ez * 0.20; ctx.lineWidth = Math.max(1.2, ez * Math.min(14, Math.max(5.5, (stateRef.current.strokeSize || 4) * 1.3 * pThScale))); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
+            }
+            const tip = ht[ht.length - 1], tl = Math.max(0, 1 - (now - tip.t) / LIFE);
+            if (tl > 0.08) {
+              if (isLT) { ctx.strokeStyle = hex; ctx.globalAlpha = tl * 0.85; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(7, lTh * 1.3), 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = hex; ctx.shadowColor = hex; ctx.shadowBlur = 14; ctx.globalAlpha = tl; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(3, lTh * 0.6) * tl, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(1.4, lTh * 0.25) * tl, 0, Math.PI * 2); ctx.fill(); }
+              else { ctx.fillStyle = hex; ctx.globalAlpha = tl * 0.28; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(2.6, (stateRef.current.strokeSize || 4) * 0.56 * pThScale), 0, Math.PI * 2); ctx.fill(); }
+            }
+            ctx.restore();
           }
-          const tip = ht[ht.length - 1], tl = Math.max(0, 1 - (now - tip.t) / LIFE);
-          if (tl > 0.08) {
-            if (isLT) { ctx.strokeStyle = hex; ctx.globalAlpha = tl * 0.85; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(tip.x, tip.y, 9.5, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = hex; ctx.shadowColor = hex; ctx.shadowBlur = 14; ctx.globalAlpha = tl; ctx.beginPath(); ctx.arc(tip.x, tip.y, 4.4 * tl, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(tip.x, tip.y, 1.8 * tl, 0, Math.PI * 2); ctx.fill(); }
-            else { ctx.fillStyle = hex; ctx.globalAlpha = tl * 0.27; ctx.beginPath(); ctx.arc(tip.x, tip.y, Math.max(2.6, (stateRef.current.strokeSize || 4) * 0.56), 0, Math.PI * 2); ctx.fill(); }
-          }
-          ctx.restore();
         }
       }
+
+      if (ghostOn) {
+        const gs = ghostStylusPosRef.current, target = lastPointerPosRef.current;
+        gs.x += (target.x - gs.x) * 0.42;
+        gs.y += (target.y - gs.y) * 0.42;
+        const wiggle = gs.active ? Math.sin(now * 0.018) * 0.075 : 0;
+        const targetAngle = -0.66 + wiggle;
+        gs.angle += (targetAngle - gs.angle) * 0.35;
+        const gKind = stateRef.current.tool === 'pencil' ? 'pencil' : 'draw';
+        const gHex = getAdaptiveColor(gKind === 'pencil' ? stateRef.current.toolColors.pencil : stateRef.current.toolColors.draw, curTheme);
+        drawGhostStylus(ctx, gs.x, gs.y, gs.angle, gKind, gHex, tObj.mode === 'dark');
+      }
+
       ctx.restore();
     };
     rafId = requestAnimationFrame(renderFrame);
@@ -2332,17 +2703,53 @@ function WhiteboardCanvas() {
       const res = recognizeHeldShape(cur.points);
       if (res) {
         cur.points = res.points; cur.closed = Boolean(res.closed); cur.snapped = true;
-        if (['Arrow', 'Rectangle', 'Square', 'Circle', 'Ellipse', 'Triangle', 'Polygon', 'Line', 'Container'].includes(res.label)) {
+        if (res.label === 'Line') {
+          // Straight line snap stays the exact same color as active pen/pencil
+          cur.colorId = stateRef.current.toolColors[cur.type] || stateRef.current.toolColors.draw;
+        } else if (res.label === 'Arrow') {
+          cur.colorId = consumeRandomHighContrastColor();
+        } else if (['Rectangle', 'Square', 'Circle', 'Ellipse', 'Triangle', 'Polygon', 'Container'].includes(res.label)) {
           cur.colorId = consumeNextShapeColor();
         }
         if ((res.label === 'Rectangle' || res.label === 'Square') && (!cur.fill || cur.fill === 'none')) cur.fill = 'semi';
         cur.bounds = computeBounds(cur); needsRenderRef.current = true; showToast(`Snapped: ${res.label}`);
       }
     }, 875);
-  }, [clearHoldTimer, consumeNextShapeColor, showToast]);
+  }, [clearHoldTimer, consumeNextShapeColor, consumeRandomHighContrastColor, showToast]);
+
+  const snapPolygonPoint = useCallback((rawWp, shiftKey) => {
+    const d = polygonDraftRef.current;
+    const snapDist = 14 / cameraRef.current.zoom;
+    let bestPt = { x: rawWp.x, y: rawWp.y }, snapTarget = null, bestD = snapDist;
+
+    // 1. Snap to corners of current polygon (except most recent point) or existing canvas shapes/polygons
+    if (d && d.points.length >= 1) {
+      for (let i = 0; i < d.points.length - 1; i++) {
+        const dist = Math.hypot(rawWp.x - d.points[i].x, rawWp.y - d.points[i].y);
+        if (dist < bestD) { bestD = dist; bestPt = { x: d.points[i].x, y: d.points[i].y }; snapTarget = bestPt; }
+      }
+    }
+    if (!snapTarget) {
+      for (const s of strokesRef.current) {
+        if (s.type === 'draw' && s.points && s.points.length >= 2 && s.points.length <= 24) {
+          for (const cp of s.points) {
+            const dist = Math.hypot(rawWp.x - cp.x, rawWp.y - cp.y);
+            if (dist < bestD) { bestD = dist; bestPt = { x: cp.x, y: cp.y }; snapTarget = bestPt; }
+          }
+        }
+      }
+    }
+    if (!snapTarget && shiftKey && d && d.points.length > 0) {
+      const prev = d.points[d.points.length - 1], rawL = Math.hypot(rawWp.x - prev.x, rawWp.y - prev.y), sn = Math.PI / 12;
+      const a = Math.round(Math.atan2(rawWp.y - prev.y, rawWp.x - prev.x) / sn) * sn;
+      bestPt = { x: prev.x + Math.cos(a) * rawL, y: prev.y + Math.sin(a) * rawL };
+    }
+    return { pt: bestPt, snapTarget };
+  }, []);
 
   const handlePointerDown = useCallback((e) => {
-    ctrlTapCandidateRef.current = false; clearHamburgerTimers(); clearWheelHoverTimer(); setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false);
+    ctrlTapCandidateRef.current = false; clearHamburgerTimers(); clearWheelHoverTimer(); clearToolHoverTimer();
+    setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null);
     if (e.pointerType === 'pen' && (e.button === 2 || e.button === 5)) { e.preventDefault(); clearHoldTimer(); if (editingTextRef.current) commitEditingText(editingTextRef.current); openPieMenuAt(e.clientX, e.clientY, 'pen'); return; }
     if (pieMenuRef.current && !pieMenuRef.current.closing) { closePieMenuClockwise(); return; }
 
@@ -2377,7 +2784,7 @@ function WhiteboardCanvas() {
     if (e.pointerType === 'touch') {
       activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointersRef.current.size === 2) {
-        clearHoldTimer(); activeStrokeRef.current = null; activeLaserRef.current = null; lassoRef.current = null; insertSpaceRef.current = null;
+        clearHoldTimer(); activeStrokeRef.current = null; activeLaserRef.current = null; lassoRef.current = null; marqueeRectRef.current = null; insertSpaceRef.current = null;
         const pts = Array.from(activePointersRef.current.values());
         pinchStateRef.current = { startDist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)), startZoom: cameraRef.current.zoom, lastMidX: (pts[0].x + pts[1].x) * 0.5, lastMidY: (pts[0].y + pts[1].y) * 0.5 };
         return;
@@ -2416,11 +2823,26 @@ function WhiteboardCanvas() {
           }
         }
       }
-      const th = 10 / cam.zoom; let hitItem = null;
-      for (let i = strokesRef.current.length - 1; i >= 0; i--) if (isPointNearStroke(wp.x, wp.y, strokesRef.current[i], th)) { hitItem = strokesRef.current[i]; break; }
-      if (hitItem) {
+
+      const th = 10 / cam.zoom;
+      const hitsAtPoint = [];
+      for (let i = strokesRef.current.length - 1; i >= 0; i--) {
+        if (isPointNearStroke(wp.x, wp.y, strokesRef.current[i], th)) hitsAtPoint.push(strokesRef.current[i]);
+      }
+
+      if (hitsAtPoint.length > 0) {
+        const now = performance.now();
+        const sameSpot = Math.hypot(e.clientX - lastSelectClickRef.current.x, e.clientY - lastSelectClickRef.current.y) <= 7 && (now - lastSelectClickRef.current.time < 1200);
+        let hitItem = hitsAtPoint[0];
+
+        // Multi-click layer cycle through overlapping items underneath
+        if (sameSpot && hitsAtPoint.length > 1 && !e.shiftKey) {
+          const curHitIdx = hitsAtPoint.findIndex((it) => selectedIdsRef.current.has(it.id));
+          if (curHitIdx !== -1) hitItem = hitsAtPoint[(curHitIdx + 1) % hitsAtPoint.length];
+        }
+        lastSelectClickRef.current = { x: e.clientX, y: e.clientY, time: now };
+
         if (hitItem.type === 'model3d' && !hitItem.locked) {
-          const now = performance.now();
           const isDbl = e.detail >= 2 || (lastModelClickRef.current.id === hitItem.id && now - lastModelClickRef.current.time < 400);
           lastModelClickRef.current = { id: hitItem.id, time: now };
           if (isDbl) { e.preventDefault(); try { canvas.releasePointerCapture(e.pointerId); } catch {} openModelEditor(hitItem); return; }
@@ -2430,9 +2852,28 @@ function WhiteboardCanvas() {
           selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null;
           setEditingText({ id: hitItem.id, text: hitItem.text, x: hitItem.x, y: hitItem.y, fontSize: hitItem.fontSize || 24, colorId: hitItem.colorId, isNew: false, openedAt: performance.now() }); return;
         }
-        const members = hitItem.groupId ? strokesRef.current.filter((s) => s.groupId === hitItem.groupId).map((s) => s.id) : [hitItem.id];
-        if (e.shiftKey) { if (selectedIdsRef.current.has(hitItem.id)) members.forEach((id) => selectedIdsRef.current.delete(id)); else members.forEach((id) => selectedIdsRef.current.add(id)); pivotRef.current = null; }
-        else if (!selectedIdsRef.current.has(hitItem.id)) { selectedIdsRef.current = new Set(members); pivotRef.current = null; }
+
+        // Double-click grouped item -> enter Group Isolation so individual items inside the group can be edited
+        if (hitItem.groupId && e.detail >= 2) {
+          isolatedGroupIdRef.current = hitItem.groupId;
+          selectedIdsRef.current = new Set([hitItem.id]);
+          pivotRef.current = hitItem.pivot ? { ...hitItem.pivot } : null;
+          showToast('Editing inside Group (click outside to exit)');
+        } else {
+          if (isolatedGroupIdRef.current && hitItem.groupId !== isolatedGroupIdRef.current) isolatedGroupIdRef.current = null;
+          const inIsolation = Boolean(isolatedGroupIdRef.current && hitItem.groupId === isolatedGroupIdRef.current);
+          const members = (!inIsolation && hitItem.groupId) ? strokesRef.current.filter((s) => s.groupId === hitItem.groupId).map((s) => s.id) : [hitItem.id];
+          if (e.shiftKey) {
+            if (selectedIdsRef.current.has(hitItem.id)) members.forEach((id) => selectedIdsRef.current.delete(id));
+            else members.forEach((id) => selectedIdsRef.current.add(id));
+            const firstSel = strokesRef.current.find((s) => selectedIdsRef.current.has(s.id));
+            pivotRef.current = firstSel?.pivot ? { ...firstSel.pivot } : null;
+          } else if (!selectedIdsRef.current.has(hitItem.id) || (sameSpot && hitsAtPoint.length > 1)) {
+            selectedIdsRef.current = new Set(members);
+            pivotRef.current = hitItem.pivot ? { ...hitItem.pivot } : null;
+          }
+        }
+
         const anySelLocked = strokesRef.current.some((s) => selectedIdsRef.current.has(s.id) && s.locked);
         if (!anySelLocked) {
           transformStateRef.current = { mode: 'move', startX: wp.x, startY: wp.y, origPivot: pivotRef.current ? { ...pivotRef.current } : null };
@@ -2440,9 +2881,17 @@ function WhiteboardCanvas() {
         }
         syncSelectedModelUI(); needsRenderRef.current = true;
       } else {
+        isolatedGroupIdRef.current = null;
         const baseSelection = e.shiftKey ? new Set(selectedIdsRef.current) : new Set();
         if (!e.shiftKey) { selectedIdsRef.current.clear(); pivotRef.current = null; }
-        lassoRef.current = { points: [{ x: wp.x, y: wp.y }], bounds: { minX: wp.x, minY: wp.y, maxX: wp.x, maxY: wp.y }, baseSelection }; syncSelectedModelUI(); needsRenderRef.current = true;
+        if (e.shiftKey) {
+          // Shift + Drag = Freehand Lasso Selection
+          lassoRef.current = { points: [{ x: wp.x, y: wp.y }], bounds: { minX: wp.x, minY: wp.y, maxX: wp.x, maxY: wp.y }, baseSelection };
+        } else {
+          // Default Drag = Rectangular Selection Box
+          marqueeRectRef.current = { x1: wp.x, y1: wp.y, x2: wp.x, y2: wp.y, baseSelection };
+        }
+        syncSelectedModelUI(); needsRenderRef.current = true;
       }
       return;
     }
@@ -2459,34 +2908,35 @@ function WhiteboardCanvas() {
     }
     if (curTool === 'laser') {
       laserHoverTrailRef.current = []; laserLastActivityRef.current = performance.now();
-      activeLaserRef.current = { id: makeId(), colorId: stateRef.current.toolColors.laser, points: [{ x: wp.x, y: wp.y }], snapped: false, closed: false, createdAt: performance.now() };
-      scheduleHoldRecognition(wp); needsRenderRef.current = true; return;
+      if (stateRef.current.laserMode === 'dot') {
+        spotlightLaserRef.current = { x: wp.x, y: wp.y, active: true, colorId: stateRef.current.toolColors.laser, trail: [{ x: wp.x, y: wp.y, t: performance.now() }] };
+      } else {
+        activeLaserRef.current = { id: makeId(), colorId: stateRef.current.toolColors.laser, points: [{ x: wp.x, y: wp.y }], startPt: { x: wp.x, y: wp.y }, snapped: false, closed: false, createdAt: performance.now() };
+        if (!e.shiftKey) scheduleHoldRecognition(wp);
+      }
+      needsRenderRef.current = true; return;
     }
     if (curTool === 'polygon') {
       selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null;
       const d = polygonDraftRef.current;
+      const { pt: snappedPt } = snapPolygonPoint(wp, e.shiftKey);
       if (!d) {
-        polygonDraftRef.current = { points: [{ x: wp.x, y: wp.y }], hoverPt: { x: wp.x, y: wp.y }, colorId: consumeNextShapeColor(), size: stateRef.current.strokeSize, dash: stateRef.current.dashStyle, fill: stateRef.current.fillMode };
+        polygonDraftRef.current = { points: [snappedPt], hoverPt: snappedPt, hoverSnapPt: null, colorId: consumeNextShapeColor(), size: stateRef.current.strokeSize, dash: stateRef.current.dashStyle, fill: stateRef.current.fillMode };
       } else {
         if (e.detail >= 2) {
           const last = d.points[d.points.length - 1];
-          if (last && Math.hypot(wp.x - last.x, wp.y - last.y) > 4 / cam.zoom) d.points.push({ x: wp.x, y: wp.y });
+          if (last && Math.hypot(snappedPt.x - last.x, snappedPt.y - last.y) > 4 / cam.zoom) d.points.push(snappedPt);
           commitPolygonDraft(false); return;
         }
         const first = d.points[0];
-        if (d.points.length >= 3 && Math.hypot(wp.x - first.x, wp.y - first.y) <= 14 / cam.zoom) { commitPolygonDraft(true); return; }
-        let nextPt = { x: wp.x, y: wp.y };
-        if (e.shiftKey && d.points.length > 0) {
-          const prev = d.points[d.points.length - 1], rawL = Math.hypot(nextPt.x - prev.x, nextPt.y - prev.y), sn = Math.PI / 12, a = Math.round(Math.atan2(nextPt.y - prev.y, nextPt.x - prev.x) / sn) * sn;
-          nextPt = { x: prev.x + Math.cos(a) * rawL, y: prev.y + Math.sin(a) * rawL };
-        }
-        d.points.push(nextPt);
+        if (d.points.length >= 3 && Math.hypot(snappedPt.x - first.x, snappedPt.y - first.y) <= 14 / cam.zoom) { commitPolygonDraft(true); return; }
+        d.points.push(snappedPt);
       }
       needsRenderRef.current = true; return;
     }
     if (curTool === 'resistor') {
       selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; shapeOriginRef.current = { x: wp.x, y: wp.y };
-      const r = { id: makeId(), type: 'resistor', shapeMode: 'resistor', p1: { x: wp.x, y: wp.y }, p2: { x: wp.x, y: wp.y }, coilCount: 5, colorId: consumeNextShapeColor(), size: stateRef.current.strokeSize };
+      const r = { id: makeId(), type: 'resistor', shapeMode: 'resistor', p1: { x: wp.x, y: wp.y }, p2: { x: wp.x, y: wp.y }, coilCount: 5, colorId: consumeRandomHighContrastColor(), size: stateRef.current.strokeSize };
       r.bounds = computeBounds(r); activeStrokeRef.current = r; needsRenderRef.current = true; return;
     }
     if (PROCEDURAL_3D_TOOLS.includes(curTool)) {
@@ -2496,15 +2946,17 @@ function WhiteboardCanvas() {
     }
     if (curTool === 'rect' || curTool === 'circle' || curTool === 'arrow') {
       selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; shapeOriginRef.current = { x: wp.x, y: wp.y }; const closed = curTool === 'rect' || curTool === 'circle';
-      const ns = { id: makeId(), type: 'draw', shapeMode: curTool, colorId: consumeNextShapeColor(), size: stateRef.current.strokeSize, dash: stateRef.current.dashStyle, fill: closed ? stateRef.current.fillMode : 'none', closed, snapped: true, points: buildShapePoints(curTool, wp, wp, e.shiftKey) };
+      const shapeCol = curTool === 'arrow' ? consumeRandomHighContrastColor() : consumeNextShapeColor();
+      const ns = { id: makeId(), type: 'draw', shapeMode: curTool, colorId: shapeCol, size: stateRef.current.strokeSize, dash: stateRef.current.dashStyle, fill: closed ? stateRef.current.fillMode : 'none', closed, snapped: true, points: buildShapePoints(curTool, wp, wp, e.shiftKey) };
       ns.bounds = computeBounds(ns); activeStrokeRef.current = ns; needsRenderRef.current = true; return;
     }
     if (curTool === 'draw' || curTool === 'pencil' || curTool === 'highlighter') {
       selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null;
-      activeStrokeRef.current = { id: makeId(), type: curTool, colorId: curTool === 'highlighter' ? stateRef.current.toolColors.highlighter : curTool === 'pencil' ? stateRef.current.toolColors.pencil : stateRef.current.toolColors.draw, size: stateRef.current.strokeSize, dash: curTool === 'draw' ? stateRef.current.dashStyle : 'solid', fill: curTool === 'draw' ? stateRef.current.fillMode : 'none', closed: false, snapped: false, points: [{ x: wp.x, y: wp.y, p: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.56 }] };
-      if (curTool === 'draw' || curTool === 'pencil') scheduleHoldRecognition(wp); needsRenderRef.current = true;
+      if (stateRef.current.ghostStylusEnabled && (curTool === 'draw' || curTool === 'pencil')) ghostStylusPosRef.current.active = true;
+      activeStrokeRef.current = { id: makeId(), type: curTool, colorId: curTool === 'highlighter' ? stateRef.current.toolColors.highlighter : curTool === 'pencil' ? stateRef.current.toolColors.pencil : stateRef.current.toolColors.draw, size: stateRef.current.strokeSize, dash: curTool === 'draw' ? stateRef.current.dashStyle : 'solid', fill: curTool === 'draw' ? stateRef.current.fillMode : 'none', closed: false, snapped: false, startPt: { x: wp.x, y: wp.y }, points: [{ x: wp.x, y: wp.y, p: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.56 }] };
+      if ((curTool === 'draw' || curTool === 'pencil') && !e.shiftKey) scheduleHoldRecognition(wp); needsRenderRef.current = true;
     }
-  }, [clearHamburgerTimers, clearHoldTimer, clearWheelHoverTimer, closePieMenuClockwise, commitEditingText, commitPolygonDraft, consumeNextShapeColor, openModelEditor, openPieMenuAt, scheduleHoldRecognition, screenToWorld, syncSelectedModelUI]);
+  }, [clearHamburgerTimers, clearHoldTimer, clearToolHoverTimer, clearWheelHoverTimer, closePieMenuClockwise, commitEditingText, commitPolygonDraft, consumeNextShapeColor, consumeRandomHighContrastColor, openModelEditor, openPieMenuAt, scheduleHoldRecognition, screenToWorld, showToast, snapPolygonPoint, syncSelectedModelUI]);
   const handlePointerMove = useCallback((e) => {
     if (e.pointerType === 'pen') {
       const bp = (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0;
@@ -2592,6 +3044,17 @@ function WhiteboardCanvas() {
       }
     }
 
+    if (marqueeRectRef.current) {
+      const mr = marqueeRectRef.current; mr.x2 = wp.x; mr.y2 = wp.y;
+      const rBox = { minX: Math.min(mr.x1, mr.x2), minY: Math.min(mr.y1, mr.y2), maxX: Math.max(mr.x1, mr.x2), maxY: Math.max(mr.y1, mr.y2) };
+      const hits = new Set(mr.baseSelection);
+      for (const s of strokesRef.current) if (!s.locked && !hits.has(s.id) && boxesIntersect(s.bounds || computeBounds(s), rBox)) hits.add(s.id);
+      selectedIdsRef.current = expandSelectionWithGroups(hits, strokesRef.current);
+      const firstSel = strokesRef.current.find((s) => selectedIdsRef.current.has(s.id));
+      pivotRef.current = firstSel?.pivot ? { ...firstSel.pivot } : null;
+      needsRenderRef.current = true; return;
+    }
+
     if (lassoRef.current) {
       const l = lassoRef.current, last = l.points[l.points.length - 1];
       if (!last || Math.hypot(wp.x - last.x, wp.y - last.y) >= 3.5 / cameraRef.current.zoom) {
@@ -2599,7 +3062,10 @@ function WhiteboardCanvas() {
         if (wp.x < l.bounds.minX) l.bounds.minX = wp.x; if (wp.y < l.bounds.minY) l.bounds.minY = wp.y; if (wp.x > l.bounds.maxX) l.bounds.maxX = wp.x; if (wp.y > l.bounds.maxY) l.bounds.maxY = wp.y;
         const tr = 6 / cameraRef.current.zoom, hits = new Set(l.baseSelection);
         for (const s of strokesRef.current) if (!s.locked && !hits.has(s.id) && isItemHitByLasso(s, l.points, l.bounds, tr)) hits.add(s.id);
-        selectedIdsRef.current = expandSelectionWithGroups(hits, strokesRef.current); pivotRef.current = null; needsRenderRef.current = true;
+        selectedIdsRef.current = expandSelectionWithGroups(hits, strokesRef.current);
+        const firstSel = strokesRef.current.find((s) => selectedIdsRef.current.has(s.id));
+        pivotRef.current = firstSel?.pivot ? { ...firstSel.pivot } : null;
+        needsRenderRef.current = true;
       }
       return;
     }
@@ -2619,16 +3085,44 @@ function WhiteboardCanvas() {
       needsRenderRef.current = true; return;
     }
 
+    if (spotlightLaserRef.current.active) {
+      spotlightLaserRef.current.x = wp.x; spotlightLaserRef.current.y = wp.y;
+      spotlightLaserRef.current.trail.push({ x: wp.x, y: wp.y, t: performance.now() });
+      needsRenderRef.current = true; return;
+    }
+
     if (activeLaserRef.current) {
-      if (activeLaserRef.current.snapped) return;
-      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], pts = activeLaserRef.current.points;
+      const curL = activeLaserRef.current;
+      if (e.shiftKey && curL.startPt) {
+        clearHoldTimer();
+        const st = curL.startPt, rawL = Math.hypot(wp.x - st.x, wp.y - st.y), sn = Math.PI / 12, a = Math.round(Math.atan2(wp.y - st.y, wp.x - st.x) / sn) * sn;
+        curL.points = [st, { x: st.x + Math.cos(a) * rawL, y: st.y + Math.sin(a) * rawL }];
+        curL.snapped = true; curL.closed = false;
+        laserLastActivityRef.current = performance.now(); needsRenderRef.current = true; return;
+      }
+      if (curL.snapped) return;
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], pts = curL.points;
       for (const ev of evs) { const p = screenToWorld(ev.clientX, ev.clientY), last = pts[pts.length - 1]; if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1.2) pts.push({ x: p.x, y: p.y }); }
       if (holdAnchorRef.current && Math.hypot(wp.x - holdAnchorRef.current.x, wp.y - holdAnchorRef.current.y) > 6 / cameraRef.current.zoom) scheduleHoldRecognition(wp);
       laserLastActivityRef.current = performance.now(); needsRenderRef.current = true; return;
     }
 
-    if ((stateRef.current.tool === 'laser' || stateRef.current.tool === 'draw') && e.buttons === 0) {
-      const kind = stateRef.current.tool, now = performance.now(), trail = laserHoverTrailRef.current, last = trail[trail.length - 1];
+    if (stateRef.current.tool === 'laser' && e.buttons === 0) {
+      if (stateRef.current.laserMode === 'dot') {
+        spotlightLaserRef.current.colorId = stateRef.current.toolColors.laser;
+        spotlightLaserRef.current.trail.push({ x: wp.x, y: wp.y, t: performance.now() });
+        needsRenderRef.current = true; return;
+      }
+      const kind = 'laser', now = performance.now(), trail = laserHoverTrailRef.current, last = trail[trail.length - 1];
+      if (last && last.kind === kind) {
+        const dist = Math.hypot(e.clientX - last.x, e.clientY - last.y);
+        if (dist > 1.5) { const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5))); for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); } }
+      } else laserHoverTrailRef.current = [{ x: e.clientX, y: e.clientY, t: now, kind }];
+      needsRenderRef.current = true; return;
+    }
+
+    if (stateRef.current.tool === 'draw' && stateRef.current.penTrailEnabled && e.buttons === 0) {
+      const kind = 'draw', now = performance.now(), trail = laserHoverTrailRef.current, last = trail[trail.length - 1];
       if (last && last.kind === kind) {
         const dist = Math.hypot(e.clientX - last.x, e.clientY - last.y);
         if (dist > 1.5) { const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5))); for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); } }
@@ -2637,13 +3131,10 @@ function WhiteboardCanvas() {
     }
 
     if (stateRef.current.tool === 'polygon' && polygonDraftRef.current) {
-      let nextPt = { x: wp.x, y: wp.y };
-      const pts = polygonDraftRef.current.points;
-      if (e.shiftKey && pts.length > 0) {
-        const prev = pts[pts.length - 1], rawL = Math.hypot(nextPt.x - prev.x, nextPt.y - prev.y), sn = Math.PI / 12, a = Math.round(Math.atan2(nextPt.y - prev.y, nextPt.x - prev.x) / sn) * sn;
-        nextPt = { x: prev.x + Math.cos(a) * rawL, y: prev.y + Math.sin(a) * rawL };
-      }
-      polygonDraftRef.current.hoverPt = nextPt; needsRenderRef.current = true; return;
+      const { pt, snapTarget } = snapPolygonPoint(wp, e.shiftKey);
+      polygonDraftRef.current.hoverPt = pt;
+      polygonDraftRef.current.hoverSnapPt = snapTarget;
+      needsRenderRef.current = true; return;
     }
 
     if (activeStrokeRef.current) {
@@ -2663,16 +3154,29 @@ function WhiteboardCanvas() {
         cur.w = Math.max(20, Math.abs(dx)); cur.h = Math.max(20, Math.abs(dy)); cur.bounds = computeBounds(cur); needsRenderRef.current = true; return;
       }
       if (cur.shapeMode && shapeOriginRef.current) { cur.points = buildShapePoints(cur.shapeMode, shapeOriginRef.current, wp, e.shiftKey); cur.bounds = computeBounds(cur); needsRenderRef.current = true; return; }
+
+      // Holding Shift while writing with Pen or Pencil -> 15° straight line snap
+      if ((cur.type === 'draw' || cur.type === 'pencil') && e.shiftKey && cur.startPt) {
+        clearHoldTimer();
+        const st = cur.startPt, rawL = Math.hypot(wp.x - st.x, wp.y - st.y), sn = Math.PI / 12, a = Math.round(Math.atan2(wp.y - st.y, wp.x - st.x) / sn) * sn;
+        const endPt = { x: st.x + Math.cos(a) * rawL, y: st.y + Math.sin(a) * rawL, p: 0.56 };
+        cur.points = [{ x: st.x, y: st.y, p: 0.56 }, endPt];
+        cur.snapped = true; cur.straightVerts = true;
+        cur.bounds = computeBounds(cur); needsRenderRef.current = true; return;
+      }
+
       if (cur.snapped) return;
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], pts = cur.points;
       for (const ev of evs) { const p = screenToWorld(ev.clientX, ev.clientY), last = pts[pts.length - 1]; if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1.1 / cameraRef.current.zoom) pts.push({ x: p.x, y: p.y, p: ev.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.56 }); }
       if ((cur.type === 'draw' || cur.type === 'pencil') && holdAnchorRef.current && Math.hypot(wp.x - holdAnchorRef.current.x, wp.y - holdAnchorRef.current.y) > 6 / cameraRef.current.zoom) scheduleHoldRecognition(wp);
       needsRenderRef.current = true;
     }
-  }, [bumpModelOverlay, clearHamburgerTimers, clearHoldTimer, markDirty, openPieMenuAt, pushDocHistory, scheduleHoldRecognition, screenToWorld, syncFlags]);
+  }, [bumpModelOverlay, clearHamburgerTimers, clearHoldTimer, markDirty, openPieMenuAt, pushDocHistory, scheduleHoldRecognition, screenToWorld, snapPolygonPoint, syncFlags]);
 
   const handlePointerUp = useCallback((e) => {
     clearHoldTimer();
+    ghostStylusPosRef.current.active = false;
+    spotlightLaserRef.current.active = false;
     if (rightMouseEraserRef.current) {
       rightMouseEraserRef.current = false;
       if (preEraseSnapshotRef.current !== null) {
@@ -2699,6 +3203,13 @@ function WhiteboardCanvas() {
     if (transformStateRef.current) {
       const mode = transformStateRef.current.mode; transformStateRef.current = null;
       if (mode === 'move') setIsMovingSelection(false); else setIsHidingTransformUI(false);
+      if (mode === 'pivot' && pivotRef.current) {
+        // Persist custom pivot point onto selected objects so it never reverts
+        const pv = { x: pivotRef.current.x, y: pivotRef.current.y };
+        const updated = strokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? { ...s, pivot: { ...pv } } : s));
+        commitStrokes(updated);
+        dragOriginalStrokesRef.current = null; bumpModelOverlay(); needsRenderRef.current = true; return;
+      }
       if (mode === 'scale') {
         const curTheme = stateRef.current.theme;
         let scaledUpdated = false;
@@ -2721,6 +3232,7 @@ function WhiteboardCanvas() {
       }
       dragOriginalStrokesRef.current = null; bumpModelOverlay(); needsRenderRef.current = true; return;
     }
+    if (marqueeRectRef.current) { marqueeRectRef.current = null; syncSelectedModelUI(); needsRenderRef.current = true; return; }
     if (lassoRef.current) { lassoRef.current = null; syncSelectedModelUI(); needsRenderRef.current = true; return; }
     if (preEraseSnapshotRef.current !== null) {
       if (erasedThisDragRef.current) {
@@ -2742,12 +3254,12 @@ function WhiteboardCanvas() {
           const colorHex = getAdaptiveColor(colId, stateRef.current.theme);
           const defOrbit =
             sm === 'xy-plane'
-              ? { theta: 0, phi: 0.06, distance: 4.3, panX: 0, panY: 0, wireframe: false, spinning: false }
+              ? { theta: 0, phi: 0.06, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false }
               : sm === 'cube-simple'
-              ? { theta: -0.56, phi: 1.08, distance: 4.3, panX: 0, panY: 0, wireframe: false, spinning: false }
+              ? { theta: -0.56, phi: 1.08, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false }
               : sm === 'cube-xyz'
-              ? { theta: 0.68, phi: 1.02, distance: 4.5, panX: 0, panY: 0, wireframe: false, spinning: false }
-              : { theta: 0.65, phi: 1.15, distance: 4.2, panX: 0, panY: 0, wireframe: false, spinning: false };
+              ? { theta: 0.68, phi: 1.02, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false }
+              : { theta: 0.65, phi: 1.15, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false };
           const rw = sm === 'xy-plane' ? Math.max(256, Math.min(768, Math.round(512 * (w / Math.max(1, h))))) : 512;
           const snap = renderProceduralToSnapshot(sm, colorHex, defOrbit, rw, 512);
           const item = { id: makeId(), type: 'model3d', format: 'procedural', proceduralKind: sm, name: sm, colorId: colId, orbitState: defOrbit, src: snap, x, y, w, h, rotation: 0 };
@@ -2776,6 +3288,7 @@ function WhiteboardCanvas() {
     const onKeyDown = (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key !== 'Control') ctrlTapCandidateRef.current = false;
+      if (showWatermarkCodePromptRef.current) { if (e.key === 'Escape') { e.preventDefault(); setShowWatermarkCodePrompt(false); } return; }
       if (assetBrowserOpenRef.current) { if (e.key === 'Escape') { e.preventDefault(); setAssetBrowserOpen(false); } return; }
       if (showClosePromptRef.current) { if (e.key === 'Escape') { e.preventDefault(); setShowClosePrompt(false); } return; }
       if (pendingImportRef.current) { if (e.key === 'Escape') { e.preventDefault(); setPendingImport(null); } return; }
@@ -2798,10 +3311,10 @@ function WhiteboardCanvas() {
           if (dm) {
             const idx = Number(dm[1]) - 1;
             if (idx === 0) handleSelectColor('ink');
-            else { const slot = WHEEL_SWATCHES[idx - 1]; if (slot) handleSelectColor(stateRef.current.swatchColors?.[slot.id] || DEFAULT_SWATCH_COLORS[slot.id]); }
+            else { const slot = WHEEL_SWATCHES[idx - 1]; if (slot) handleSelectColor(getSlotActiveColor(slot.id)); }
             return;
           }
-          if (key === 'd') selectToolCleanly('draw'); else if (key === 'p') selectToolCleanly('pencil');
+          if (key === 'd') selectToolCleanly('draw'); else if (key === 'p') activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool' });
           else if (key === 'm') selectToolCleanly('highlighter'); else if (key === 'e') selectToolCleanly('eraser');
           else if (key === 'l') { laserHoverTrailRef.current = []; selectToolCleanly('laser'); }
           else if (key === 't') selectToolCleanly('text'); else if (key === 'v') selectToolCleanly('select');
@@ -2886,7 +3399,8 @@ function WhiteboardCanvas() {
       if (e.key === 'Escape') {
         e.preventDefault();
         if (polygonDraftRef.current) { polygonDraftRef.current = null; needsRenderRef.current = true; return; }
-        setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false); setAssetBrowserOpen(false);
+        setHamburgerOpen(false); setPageOverviewOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null); setAssetBrowserOpen(false); setOutlineMenuOpen(false);
+        isolatedGroupIdRef.current = null;
         const { tool: curTool, focusMode: inFocus, fillMode: curFill, dashStyle: curDash } = stateRef.current;
         const hasSel = selectedIdsRef.current.size > 0, hasLaser = laserStrokesRef.current.length > 0 || activeLaserRef.current !== null;
         if (inFocus || hasSel || hasLaser) { setFocusMode(false); selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; laserStrokesRef.current = []; activeLaserRef.current = null; setTool('select'); setFillMode('none'); setDashStyle('solid'); }
@@ -2895,23 +3409,25 @@ function WhiteboardCanvas() {
         needsRenderRef.current = true; return;
       }
 
+      if (mod && key === 'l') { e.preventDefault(); handleToggleLockSelected(); return; }
       if (mod && key === 'f') { e.preventDefault(); setFocusMode((p) => !p); return; }
       if (mod && key === 'n') { e.preventDefault(); handleRequestNewBoard(); return; }
       if (mod && key === 'e') { e.preventDefault(); setShowExportPrompt(true); return; }
-      if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) handleUngroupSelected(); else handleGroupSelected(); return; }
+      if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey || e.altKey) handleUngroupSelected(); else handleGroupSelected(); return; }
+      if (e.shiftKey && !mod && !e.altKey && key === 'g') { e.preventDefault(); handleUngroupSelected(); return; }
       if (mod && key === 's') { e.preventDefault(); handleSaveBoard(); return; }
       if (mod && key === 'o') { e.preventDefault(); handleOpenBoardClick(); return; }
       if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) handleRedo(); else handleUndo(); return; }
       if (mod && key === 'y') { e.preventDefault(); handleRedo(); return; }
       if (mod && key === 'a') { e.preventDefault(); ctrlTempEraserRef.current = false; setTool('select'); selectedIdsRef.current = new Set(strokesRef.current.filter((s) => !s.locked).map((s) => s.id)); pivotRef.current = null; syncSelectedModelUI(); needsRenderRef.current = true; return; }
       if (mod && key === 'c') { if (selectedIdsRef.current.size > 0) { clipboardRef.current = strokesRef.current.filter((s) => selectedIdsRef.current.has(s.id)).map((s) => cloneStrokeItem(s)); showToast(`Copied ${clipboardRef.current.length} item(s)`); } return; }
-      if (mod && (key === 'v' || key === 'd')) {
-        if (key === 'd') e.preventDefault();
-        const src = key === 'v' ? clipboardRef.current : strokesRef.current.filter((s) => selectedIdsRef.current.has(s.id)); if (!src.length) return;
+      if (mod && key === 'v') {
+        const src = clipboardRef.current; if (!src.length) return;
         const offset = 24 / cameraRef.current.zoom, gMap = new Map();
         const cloned = src.map((s) => { let gid; if (s.groupId) { if (!gMap.has(s.groupId)) gMap.set(s.groupId, `grp_${makeId()}`); gid = gMap.get(s.groupId); } const c = translateItem({ ...cloneStrokeItem(s), id: makeId(), groupId: gid, locked: false }, offset, offset); ensureImageLoaded(c); return c; });
-        selectedIdsRef.current = new Set(cloned.map((s) => s.id)); pivotRef.current = null; commitStrokes([...strokesRef.current, ...cloned]); return;
+        selectedIdsRef.current = new Set(cloned.map((s) => s.id)); pivotRef.current = cloned[0]?.pivot ? { ...cloned[0].pivot } : null; commitStrokes([...strokesRef.current, ...cloned]); return;
       }
+      if (mod && key === 'd') { e.preventDefault(); handleDuplicateSelected(); return; }
       if (mod && key === '0') { e.preventDefault(); handleZoomReset(); return; }
       if (mod && !e.shiftKey && e.key === ']') { e.preventDefault(); handleLayerOrder('front'); return; }
       if (mod && !e.shiftKey && e.key === '[') { e.preventDefault(); handleLayerOrder('back'); return; }
@@ -2920,7 +3436,7 @@ function WhiteboardCanvas() {
       if (e.shiftKey && !mod && !e.altKey && key === 'n') { e.preventDefault(); handleAddBlankPage(); return; }
       if (e.shiftKey && !mod && !e.altKey && key === 't') { e.preventDefault(); handleCycleTheme(); return; }
       if (e.shiftKey && !mod && !e.altKey && key === 'd') { e.preventDefault(); handleCycleDockPosition(); return; }
-      if (e.shiftKey && !mod && !e.altKey && key === 'p') { e.preventDefault(); activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool' }); return; }
+      if (e.shiftKey && !mod && !e.altKey && key === 'p') { e.preventDefault(); selectToolCleanly('pencil'); return; }
       if (e.shiftKey && !mod && !e.altKey && key === 'r') { e.preventDefault(); activateShapeTool('resistor', { oneShot: false, toastLabel: 'Resistor Tool' }); return; }
 
       if (polygonDraftRef.current) {
@@ -2948,7 +3464,7 @@ function WhiteboardCanvas() {
           const i = Number(dm[1]) - 1;
           if (i === 0) { handleSelectColor('ink'); return; }
           const slot = WHEEL_SWATCHES[i - 1];
-          if (slot) { handleSelectColor(stateRef.current.swatchColors?.[slot.id] || DEFAULT_SWATCH_COLORS[slot.id]); return; }
+          if (slot) { handleSelectColor(getSlotActiveColor(slot.id)); return; }
         }
         if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; laserLastActivityRef.current = performance.now(); }
 
@@ -2957,7 +3473,12 @@ function WhiteboardCanvas() {
         else if (key === 'r') activateShapeTool('rect', { oneShot: true, toastLabel: 'Rectangle (1x)' });
         else if (key === 'c') activateShapeTool('circle', { oneShot: true, toastLabel: 'Circle (1x)' });
         else if (key === 'h') setTool('hand');
-        else if (key === 'p') setTool('pencil');
+        else if (key === 'p') activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool (Click vertices)' });
+        else if (key === 's') {
+          const nextSize = stateRef.current.strokeSize <= 4 ? 6 : stateRef.current.strokeSize <= 6 ? 10 : 4;
+          handleSelectSize(nextSize);
+          showToast(`Size: ${nextSize === 4 ? 'S (4px)' : nextSize === 6 ? 'M (6px)' : 'L (10px)'}`);
+        }
         else if (key === 'i') { setTool('insert-space'); showToast('Insert Space'); }
         else if (key === 'f' || key === 'b') handleCycleFill();
         else if (key === 'd') { if (stateRef.current.tool !== 'draw') setTool('draw'); else { const n = DASH_STYLES[(DASH_STYLES.findIndex((d) => d.id === stateRef.current.dashStyle) + 1) % DASH_STYLES.length]; handleCycleDash(); showToast(`Stroke: ${n.label}`); } }
@@ -2965,7 +3486,7 @@ function WhiteboardCanvas() {
         else if (key === 'e') setTool('eraser');
         else if (key === 'l') { laserHoverTrailRef.current = []; setTool((p) => (p === 'laser' ? 'draw' : 'laser')); }
         else if (key === 't') setTool('text');
-        else if (key === 'g') setGridMode((p) => (p === 'dots' ? 'lines' : p === 'lines' ? 'none' : 'dots'));
+        else if (key === 'g') setGridMode((p) => (p === 'dots' ? 'lines' : p === 'lines' ? 'horizontal' : p === 'horizontal' ? 'none' : 'dots'));
         else if (key === 'x') { e.preventDefault(); setAssetBrowserOpen((p) => !p); }
         else if (key === '=' || key === '+') { e.preventDefault(); handleZoomIn(); }
         else if (key === '-') { e.preventDefault(); handleZoomOut(); }
@@ -2993,8 +3514,7 @@ function WhiteboardCanvas() {
       if (e.key === 'Control') {
         if (ctrlTapCandidateRef.current && SHAPE_TOOL_IDS.includes(stateRef.current.tool)) {
           ctrlTapCandidateRef.current = false;
-          const sw = stateRef.current.swatchColors || DEFAULT_SWATCH_COLORS;
-          const cycleIds = ['ink', sw.yellow, sw.green, sw.pink, sw.custom];
+          const cycleIds = ['ink', getSlotActiveColor('yellow'), getSlotActiveColor('green'), getSlotActiveColor('pink'), getSlotActiveColor('custom')];
           const curIdx = cycleIds.indexOf(stateRef.current.toolColors.shape);
           const nextId = cycleIds[(curIdx + 1) % cycleIds.length];
           setToolColors((prev) => ({ ...prev, shape: nextId }));
@@ -3007,7 +3527,7 @@ function WhiteboardCanvas() {
     const onBlur = () => { spacePanLastPosRef.current = null; setIsSpacePressed(false); clearPieTimers(); setPieMenu(null); restoreFromCtrlEraser(); };
     window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', onBlur);
     return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', onBlur); };
-  }, [activateShapeTool, bumpModelOverlay, clearHamburgerTimers, clearHoldTimer, clearPieTimers, closePieMenuClockwise, commitPolygonDraft, commitStrokes, ensureImageLoaded, handleAddBlankPage, handleCreateNewBoard, handleCycleDash, handleCycleDockPosition, handleCycleFill, handleCycleTheme, handleDeletePagesByIds, handleDeleteSelected, handleGroupSelected, handleLayerOrder, handleNextPage, handleOpenBoardClick, handlePrevPage, handleRedo, handleRequestNewBoard, handleSaveBoard, handleSelectColor, handleUndo, handleUngroupSelected, handleZoomFit, handleZoomFitSelected, handleZoomIn, handleZoomOut, handleZoomReset, markDirty, openPieMenuAt, pushDocHistory, screenToWorld, selectToolCleanly, showToast, syncActivePageFromRefs, syncFlags, syncPagesUI, syncSelectedModelUI]);
+  }, [activateShapeTool, bumpModelOverlay, clearHamburgerTimers, clearHoldTimer, clearPieTimers, closePieMenuClockwise, commitPolygonDraft, commitStrokes, ensureImageLoaded, getSlotActiveColor, handleAddBlankPage, handleCreateNewBoard, handleCycleDash, handleCycleDockPosition, handleCycleFill, handleCycleTheme, handleDeletePagesByIds, handleDeleteSelected, handleDuplicateSelected, handleGroupSelected, handleLayerOrder, handleNextPage, handleOpenBoardClick, handlePrevPage, handleRedo, handleRequestNewBoard, handleSaveBoard, handleSelectColor, handleSelectSize, handleToggleLockSelected, handleUndo, handleUngroupSelected, handleZoomFit, handleZoomFitSelected, handleZoomIn, handleZoomOut, handleZoomReset, markDirty, openPieMenuAt, pushDocHistory, screenToWorld, selectToolCleanly, showToast, syncActivePageFromRefs, syncFlags, syncPagesUI, syncSelectedModelUI]);
 
   const getCursorClass = () => isHidingTransformUI ? 'cursor-none' : isSpacePressed ? 'cursor-grabbing' : tool === 'hand' ? 'cursor-grab active:cursor-grabbing' : tool === 'select' ? 'cursor-default' : tool === 'insert-space' ? 'cursor-ns-resize' : tool === 'eraser' ? 'cursor-cell' : tool === 'text' ? 'cursor-text' : 'cursor-crosshair';
 
@@ -3024,16 +3544,16 @@ function WhiteboardCanvas() {
   const laserCursorUrl = `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='9' fill='none' stroke='${activeLaserHex}' stroke-width='1.8' stroke-dasharray='3 2'/><circle cx='14' cy='14' r='3.5' fill='${activeLaserHex}'/><circle cx='14' cy='14' r='1.3' fill='#ffffff'/></svg>`)}") 14 14, crosshair`;
 
   const getHamburgerPanelStyle = () => {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280, vh = typeof window !== 'undefined' ? window.innerHeight : 800, panelW = 236, panelH = 476;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280, vh = typeof window !== 'undefined' ? window.innerHeight : 800, panelW = 242, panelH = Math.min(vh - 24, 520);
     const a = hamburgerAnchor || { left: vw - 48, right: vw - 16, top: 12, bottom: 40 };
-    const base = { width: `${panelW}px`, transition: 'opacity 210ms cubic-bezier(0.22,1,0.36,1), transform 220ms cubic-bezier(0.22,1,0.36,1)', opacity: hamburgerOpen ? 1 : 0, pointerEvents: hamburgerOpen ? 'auto' : 'none' };
+    const base = { width: `${panelW}px`, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', transition: 'opacity 210ms cubic-bezier(0.22,1,0.36,1), transform 220ms cubic-bezier(0.22,1,0.36,1)', opacity: hamburgerOpen ? 1 : 0, pointerEvents: hamburgerOpen ? 'auto' : 'none' };
     if (dockPosition === 'bottom') return { ...base, left: `${Math.max(12, Math.min(vw - panelW - 12, a.right - panelW))}px`, bottom: `${Math.max(12, vh - a.top + 8)}px`, transformOrigin: 'bottom right', transform: hamburgerOpen ? 'translateY(0) scaleY(1)' : 'translateY(12px) scaleY(0.86)' };
     if (dockPosition === 'left') return { ...base, left: `${Math.min(vw - panelW - 12, a.right + 10)}px`, top: `${Math.max(12, Math.min(vh - panelH - 12, a.bottom - panelH))}px`, transformOrigin: 'left bottom', transform: hamburgerOpen ? 'translateX(0) scaleX(1)' : 'translateX(-12px) scaleX(0.86)' };
     if (dockPosition === 'right') return { ...base, right: `${Math.max(12, vw - a.left + 10)}px`, top: `${Math.max(12, Math.min(vh - panelH - 12, a.bottom - panelH))}px`, transformOrigin: 'right bottom', transform: hamburgerOpen ? 'translateX(0) scaleX(1)' : 'translateX(12px) scaleX(0.86)' };
     return { ...base, left: `${Math.max(12, Math.min(vw - panelW - 12, a.right - panelW))}px`, top: `${Math.min(vh - panelH - 12, a.bottom + 8)}px`, transformOrigin: 'top right', transform: hamburgerOpen ? 'translateY(0) scaleY(1)' : 'translateY(-12px) scaleY(0.86)' };
   };
 
-  const getPieItemColor = (id) => id === 'draw' ? activeDrawHex : id === 'pencil' ? activePencilHex : id === 'laser' ? activeLaserHex : SHAPE_TOOL_IDS.includes(id) ? activeShapeHex : id === 'select' ? (isDark ? '#38BDF8' : '#0284C7') : (isDark ? '#FFFFFF' : '#0F172A');
+  const getPieItemColor = (id) => id === 'draw' ? activeDrawHex : id === 'pencil' ? activePencilHex : id === 'laser' ? activeLaserHex : id === 'calculator' ? (isDark ? '#34D399' : '#059669') : SHAPE_TOOL_IDS.includes(id) ? activeShapeHex : id === 'select' ? (isDark ? '#38BDF8' : '#0284C7') : (isDark ? '#FFFFFF' : '#0F172A');
   const hamburgerRowClass = `w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${isDark ? 'hover:bg-white/10 text-white/90 disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed' : 'hover:bg-slate-900/8 text-slate-800 disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed'}`;
   const MenuBtn = ({ icon, color, label, shortcut, disabled, onClick }) => (
     <button type="button" disabled={disabled} onClick={onClick} className={hamburgerRowClass}>
@@ -3042,9 +3562,11 @@ function WhiteboardCanvas() {
     </button>
   );
 
-  const visualPageOrderIds = [];
-  sections.forEach((sec) => { pagesState.forEach((p) => { if (p.sectionId === sec.id) visualPageOrderIds.push(p.id); }); });
-  pagesState.forEach((p) => { if (!p.sectionId || !sections.some((s) => s.id === p.sectionId)) visualPageOrderIds.push(p.id); });
+  const visualOrderIndices = getOrderedVisualPageIndices();
+  const visualOrderIds = visualOrderIndices.map((i) => pagesState[i]?.id).filter(Boolean);
+  const currentVisualPos = visualOrderIndices.indexOf(activePageIdx);
+  const isFirstVisualPage = currentVisualPos <= 0;
+  const isLastVisualPageEmpty = currentVisualPos >= visualOrderIndices.length - 1 && (pagesState[activePageIdx]?.strokes?.length || 0) === 0;
 
   const renderPageCard = (p, globalIdx) => {
     const isAct = globalIdx === activePageIdx;
@@ -3062,10 +3584,10 @@ function WhiteboardCanvas() {
         onClick={(e) => {
           if (performance.now() - suppressPageClickRef.current < 150) return;
           if (e.shiftKey && lastClickedPageIdRef.current) {
-            const a = visualPageOrderIds.indexOf(lastClickedPageIdRef.current), b = visualPageOrderIds.indexOf(p.id);
+            const a = visualOrderIds.indexOf(lastClickedPageIdRef.current), b = visualOrderIds.indexOf(p.id);
             if (a !== -1 && b !== -1) {
               const lo = Math.min(a, b), hi = Math.max(a, b), nextSel = new Set(selectedPageIdsRef.current);
-              for (let k = lo; k <= hi; k++) nextSel.add(visualPageOrderIds[k]);
+              for (let k = lo; k <= hi; k++) nextSel.add(visualOrderIds[k]);
               setSelectedPageIds(nextSel); return;
             }
           }
@@ -3101,12 +3623,14 @@ function WhiteboardCanvas() {
     ? recentFiles.filter((f) => (f.name || '').toLowerCase().includes(normalizedSearch) || (f.filePath || '').toLowerCase().includes(normalizedSearch))
     : recentFiles;
 
-  const activeWheelColorHex = swatchColors[wheelSlotId] || DEFAULT_SWATCH_COLORS.custom;
+  const activeWheelColorHex = swatchColors[wheelSlotId] || getThemeSwatchDefaults(theme).custom;
+  const activeWheelDefaultHex = getThemeSwatchDefaults(theme)[wheelSlotId] || getThemeSwatchDefaults(theme).custom;
   const androidMode = isAndroidDevice();
 
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden select-none" style={{ backgroundColor: currentThemeObj.bg }} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
       <style>{`
+        .srk-no-scrollbar::-webkit-scrollbar { display: none; }
         @keyframes srkPiePopOut { 0% { opacity: 0; transform: translate(-50%,-50%) translate(0px,0px) scale(0.25); } 100% { opacity: 1; transform: translate(-50%,-50%) translate(var(--pie-tx),var(--pie-ty)) scale(1); } }
         @keyframes srkPieFadeOut { 0% { opacity: 1; transform: translate(-50%,-50%) translate(var(--pie-tx),var(--pie-ty)) scale(1); } 100% { opacity: 0; transform: translate(-50%,-50%) translate(0px,0px) scale(0.25); } }
         @keyframes srkPieHubIn { 0% { opacity: 0; transform: translate(-50%,-50%) scale(0.5); } 100% { opacity: 1; transform: translate(-50%,-50%) scale(1); } }
@@ -3117,7 +3641,10 @@ function WhiteboardCanvas() {
         ref={canvasRef}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => e.preventDefault()}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp}
-        onPointerLeave={() => { if (insertSpaceHoverYRef.current !== null) { insertSpaceHoverYRef.current = null; needsRenderRef.current = true; } }}
+        onPointerLeave={() => {
+          ghostStylusPosRef.current.visible = false;
+          if (insertSpaceHoverYRef.current !== null) { insertSpaceHoverYRef.current = null; needsRenderRef.current = true; }
+        }}
         onWheel={handleWheel} onContextMenu={(e) => e.preventDefault()}
         className={`block w-full h-full touch-none ${getCursorClass()}`}
         style={!isHidingTransformUI && !isSpacePressed && tool === 'laser' ? { cursor: laserCursorUrl } : undefined}
@@ -3150,33 +3677,71 @@ function WhiteboardCanvas() {
         const sb = getCombinedBounds(selItems);
         if (!sb) return null;
         const allLocked = selItems.every((s) => s.locked);
+        const hasClosedShape = selItems.some((s) => s.type === 'draw' && s.closed);
         const cam = cameraRef.current, vw = typeof window !== 'undefined' ? window.innerWidth : 1280, vh = typeof window !== 'undefined' ? window.innerHeight : 800;
         const cx = ((sb.minX + sb.maxX) * 0.5) * cam.zoom + cam.x;
         const aboveRotY = sb.minY * cam.zoom + cam.y - 86;
         const belowBoxY = sb.maxY * cam.zoom + cam.y + 18;
-        const pillLeft = Math.max(12, Math.min(vw - 290, cx - 130));
-        const pillTop = aboveRotY >= 56 ? aboveRotY : Math.min(vh - 46, belowBoxY);
-        const pillBtn = `px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer transition-colors ${isDark ? 'hover:bg-white/15 text-white/90' : 'hover:bg-slate-900/10 text-slate-800'}`;
+        const pillLeft = Math.max(12, Math.min(vw - 340, cx - 150));
+        const pillTop = aboveRotY >= 56 ? aboveRotY : Math.min(vh - 48, belowBoxY);
+        const pillBtn = `px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer transition-colors flex items-center justify-center ${isDark ? 'hover:bg-white/15 text-white/90' : 'hover:bg-slate-900/10 text-slate-800'}`;
         return (
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ left: `${pillLeft}px`, top: `${pillTop}px` }}
-            className={`fixed z-[26] flex items-center gap-0.5 px-1.5 py-1 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-[#1c1c1e]/88 border-white/15 text-white' : 'bg-white/90 border-slate-900/12 text-slate-900'}`}
+            className="fixed z-[26] flex flex-col items-center gap-1"
           >
-            <button type="button" onClick={() => handleToggleLockSelected()} className={`${pillBtn} ${allLocked ? 'text-amber-400' : 'text-sky-400'}`} title={allLocked ? 'Unlock Selected' : 'Lock Selected'}>
-              {allLocked ? '🔓 Unlock' : '🔒 Lock'}
-            </button>
-            {!allLocked && (
-              <>
-                <span className="w-px h-3.5 bg-current opacity-20 mx-0.5" />
-                <button type="button" onClick={() => handleLayerOrder('front')} className={pillBtn} title="Bring to Front (Ctrl+])">⤒</button>
-                <button type="button" onClick={() => handleLayerOrder('forward')} className={pillBtn} title="Bring Forward (↑)">↑</button>
-                <button type="button" onClick={() => handleLayerOrder('backward')} className={pillBtn} title="Send Backward (↓)">↓</button>
-                <button type="button" onClick={() => handleLayerOrder('back')} className={pillBtn} title="Send to Back (Ctrl+[)">⤓</button>
-              </>
+            <div className={`flex items-center gap-0.5 px-1.5 py-1 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-[#1c1c1e]/88 border-white/15 text-white' : 'bg-white/90 border-slate-900/12 text-slate-900'}`}>
+              <button type="button" onClick={() => handleToggleLockSelected()} className={`${pillBtn} ${allLocked ? 'text-amber-400' : 'text-sky-400'}`} title={allLocked ? 'Unlock Selected (Ctrl+L)' : 'Lock Selected (Ctrl+L)'}>
+                {allLocked ? '🔓 Unlock' : '🔒 Lock'}
+              </button>
+              {!allLocked && (
+                <>
+                  <span className="w-px h-3.5 bg-current opacity-20 mx-0.5" />
+                  <button type="button" onClick={() => handleLayerOrder('front')} className={pillBtn} title="Bring to Front (Ctrl+])">⤒</button>
+                  <button type="button" onClick={() => handleLayerOrder('forward')} className={pillBtn} title="Bring Forward (↑)">↑</button>
+                  <button type="button" onClick={() => handleLayerOrder('backward')} className={pillBtn} title="Send Backward (↓)">↓</button>
+                  <button type="button" onClick={() => handleLayerOrder('back')} className={pillBtn} title="Send to Back (Ctrl+[)">⤓</button>
+                </>
+              )}
+              {!allLocked && hasClosedShape && (
+                <>
+                  <span className="w-px h-3.5 bg-current opacity-20 mx-0.5" />
+                  <button type="button" onClick={() => setOutlineMenuOpen((p) => !p)} className={`${pillBtn} ${outlineMenuOpen ? 'text-sky-400' : ''}`} title="Assign Outline to Closed Shape">
+                    Outline
+                  </button>
+                </>
+              )}
+              <span className="w-px h-3.5 bg-current opacity-20 mx-0.5" />
+              <button type="button" onClick={handleDuplicateSelected} className={pillBtn} title="Duplicate Selected (Ctrl+D)">
+                <span className="w-3.5 h-3.5 block">{Icons.duplicate}</span>
+              </button>
+              <button type="button" onClick={handleDeleteSelected} className="px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer text-red-500 hover:bg-red-500/20 transition-colors" title="Delete Selected (Del / Backspace)">
+                🗑
+              </button>
+            </div>
+
+            {outlineMenuOpen && hasClosedShape && (
+              <div className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-[#1c1c1e]/92 border-white/15 text-white' : 'bg-white/95 border-slate-900/12 text-slate-900'}`}>
+                <button type="button" onClick={() => { applyStyleToSelected({ outlineColorId: undefined }); setOutlineMenuOpen(false); }} className="px-1.5 py-0.5 rounded text-[10px] font-semibold hover:bg-white/15 cursor-pointer">Off</button>
+                {['ink', swatchColors.yellow, swatchColors.green, swatchColors.pink, swatchColors.custom].map((cid, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => applyStyleToSelected({ outlineColorId: cid })}
+                    className="w-4 h-4 rounded-full border border-white/30 cursor-pointer hover:scale-110 transition-transform"
+                    style={{ backgroundColor: getAdaptiveColor(cid, theme) }}
+                    title="Set Outline Color"
+                  />
+                ))}
+                <span className="w-px h-3 bg-current opacity-20" />
+                {[3, 6, 10].map((ow) => (
+                  <button key={ow} type="button" onClick={() => applyStyleToSelected({ outlineWidth: ow })} className="px-1.5 py-0.5 rounded text-[10px] font-semibold hover:bg-white/15 cursor-pointer">
+                    {ow === 3 ? 'Thin' : ow === 6 ? 'Med' : 'Bold'}
+                  </button>
+                ))}
+              </div>
             )}
-            <span className="w-px h-3.5 bg-current opacity-20 mx-0.5" />
-            <button type="button" onClick={handleDeleteSelected} className={`${pillBtn} text-rose-400 hover:text-rose-300`} title="Delete Selected (Del / Backspace)">🗑</button>
           </div>
         );
       })()}
@@ -3239,15 +3804,15 @@ function WhiteboardCanvas() {
 
       {!focusMode && (
         <MacDock uiDropShadow={uiDropShadow} position={dockPosition}>
-          <MacDockItem id="tool-select" onClick={() => selectToolCleanly('select')} active={tool === 'select'} label="Lasso Select" shortcut="V" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'}>{Icons.select}</MacDockItem>
+          <MacDockItem id="tool-select" onClick={() => selectToolCleanly('select')} active={tool === 'select'} label="Select (Shift=Lasso)" shortcut="V" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'}>{Icons.select}</MacDockItem>
           <MacDockItem id="tool-hand" onClick={() => selectToolCleanly('hand')} active={tool === 'hand'} label="Hand Pan" shortcut="H" isDark={isDark} iconColor={isDark ? '#A78BFA' : '#7C3AED'}>{Icons.hand}</MacDockItem>
-          <MacDockItem id="tool-draw" onClick={() => selectToolCleanly('draw')} active={tool === 'draw'} label="Pen" shortcut="D" isDark={isDark} iconColor={activeDrawHex}>{Icons.draw}</MacDockItem>
-          <MacDockItem id="tool-pencil" onClick={() => selectToolCleanly('pencil')} active={tool === 'pencil'} label="Pencil" shortcut="P" isDark={isDark} iconColor={activePencilHex}>{Icons.pencil}</MacDockItem>
+          <MacDockItem id="tool-draw" buttonRef={(el) => { toolBtnRefs.current.draw = el; }} onClick={() => { clearToolHoverTimer(); setToolSettingsOpen(null); selectToolCleanly('draw'); }} onDoubleClick={() => { clearToolHoverTimer(); openToolSettingsFor('draw'); }} onHoverEnter={(e) => handleToolHoverEnter('draw', e)} onHoverLeave={clearToolHoverTimer} suppressTooltip={toolSettingsOpen === 'draw'} active={tool === 'draw'} label="Pen (2x / 1.5s = Settings)" shortcut="D" isDark={isDark} iconColor={activeDrawHex}>{Icons.draw}</MacDockItem>
+          <MacDockItem id="tool-pencil" buttonRef={(el) => { toolBtnRefs.current.pencil = el; }} onClick={() => { clearToolHoverTimer(); setToolSettingsOpen(null); selectToolCleanly('pencil'); }} onDoubleClick={() => { clearToolHoverTimer(); openToolSettingsFor('pencil'); }} onHoverEnter={(e) => handleToolHoverEnter('pencil', e)} onHoverLeave={clearToolHoverTimer} suppressTooltip={toolSettingsOpen === 'pencil'} active={tool === 'pencil'} label="Pencil (2x / 1.5s = Settings)" shortcut="Shift+P" isDark={isDark} iconColor={activePencilHex}>{Icons.pencil}</MacDockItem>
           <MacDockItem id="tool-highlighter" onClick={() => selectToolCleanly('highlighter')} active={tool === 'highlighter'} label="Highlighter" shortcut="M" isDark={isDark} iconColor={activeHighlighterHex}>{Icons.highlighter}</MacDockItem>
           <MacDockItem id="tool-eraser" onClick={() => selectToolCleanly('eraser')} active={tool === 'eraser'} label="Swipe Eraser" shortcut="E" isDark={isDark} iconColor={isDark ? '#F472B6' : '#DB2777'}>{Icons.eraser}</MacDockItem>
-          <MacDockItem id="tool-laser" onClick={() => selectToolCleanly('laser')} active={tool === 'laser'} label="Laser Pointer" shortcut="L" isDark={isDark} iconColor={activeLaserHex}>{Icons.laser}</MacDockItem>
+          <MacDockItem id="tool-laser" buttonRef={(el) => { toolBtnRefs.current.laser = el; }} onClick={() => { clearToolHoverTimer(); setToolSettingsOpen(null); selectToolCleanly('laser'); }} onDoubleClick={() => { clearToolHoverTimer(); openToolSettingsFor('laser'); }} onHoverEnter={(e) => handleToolHoverEnter('laser', e)} onHoverLeave={clearToolHoverTimer} suppressTooltip={toolSettingsOpen === 'laser'} active={tool === 'laser'} label="Laser (2x / 1.5s = Settings)" shortcut="L" isDark={isDark} iconColor={activeLaserHex}>{Icons.laser}</MacDockItem>
           <MacDockItem id="tool-text" onClick={() => selectToolCleanly('text')} active={tool === 'text'} label="Text" shortcut="T" isDark={isDark} iconColor={isDark ? '#34D399' : '#059669'}>{Icons.text}</MacDockItem>
-          <MacDockItem id="tool-polygon" onClick={() => activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool (Click vertices)' })} active={tool === 'polygon'} label="Polygon" shortcut="Shift+P" isDark={isDark} iconColor={activeShapeHex}>{Icons.polygon}</MacDockItem>
+          <MacDockItem id="tool-polygon" onClick={() => activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool (Click vertices)' })} active={tool === 'polygon'} label="Polygon" shortcut="P" isDark={isDark} iconColor={activeShapeHex}>{Icons.polygon}</MacDockItem>
           <span className={dockDividerClass} style={{ backgroundColor: isDark ? '#FFFFFF' : '#0F172A' }} />
 
           {(() => {
@@ -3260,8 +3825,9 @@ function WhiteboardCanvas() {
           })()}
 
           {WHEEL_SWATCHES.map((sw) => {
-            const hex = swatchColors[sw.id] || DEFAULT_SWATCH_COLORS[sw.id];
-            const isLegacyMatch = sw.id !== 'custom' && colorId === sw.id && hex.toLowerCase() === DEFAULT_SWATCH_COLORS[sw.id].toLowerCase();
+            const hex = swatchColors[sw.id];
+            const defForTheme = getThemeSwatchDefaults(theme)[sw.id];
+            const isLegacyMatch = sw.id !== 'custom' && colorId === sw.id && hex.toLowerCase() === defForTheme.toLowerCase();
             const isCustomLegacyMatch = sw.id === 'custom' && colorId === 'red';
             const act = colorId === hex || isLegacyMatch || isCustomLegacyMatch;
             const isWheelOpenHere = colorWheelOpen && wheelSlotId === sw.id;
@@ -3274,7 +3840,7 @@ function WhiteboardCanvas() {
                 onHoverEnter={(e) => handleWheelSwatchEnter(sw.id, e)}
                 onHoverLeave={clearWheelHoverTimer}
                 active={act} suppressTooltip={isWheelOpenHere}
-                label={`${sw.name} (2x click / 1.5s hover = Wheel)`} shortcut={sw.key}
+                label={`${sw.name} (2x / 1.5s = Wheel)`} shortcut={sw.key}
                 isDark={isDark} iconColor={hex} accentDotColor={hex} baseWidth={22} baseHeight={22}
               >
                 <span
@@ -3291,7 +3857,7 @@ function WhiteboardCanvas() {
           })}
 
           <span className={dockDividerClass} style={{ backgroundColor: isDark ? '#FFFFFF' : '#0F172A' }} />
-          {PEN_SIZES.map((ps) => <MacDockItem key={ps.id} id={`size-${ps.id}`} onClick={() => handleSelectSize(ps.value)} active={strokeSize === ps.value} label={`Size: ${ps.label}`} isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={22} baseHeight={22}><span className="text-[11px] font-bold tracking-tight leading-none">{ps.text}</span></MacDockItem>)}
+          {PEN_SIZES.map((ps) => <MacDockItem key={ps.id} id={`size-${ps.id}`} onClick={() => handleSelectSize(ps.value)} active={strokeSize === ps.value} label={`Size: ${ps.label}`} shortcut="S" isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={22} baseHeight={22}><span className="text-[11px] font-bold tracking-tight leading-none">{ps.text}</span></MacDockItem>)}
           <MacDockItem id="style-dash" onClick={handleCycleDash} active={dashStyle !== 'solid'} label={`Stroke: ${DASH_STYLES.find((d) => d.id === dashStyle)?.label || dashStyle}`} shortcut="D" isDark={isDark} iconColor={isDark ? '#60A5FA' : '#2563EB'}>{dashIcon}</MacDockItem>
           <MacDockItem id="style-fill" onClick={handleCycleFill} active={fillMode !== 'none'} label={`Fill: ${FILL_MODES.find((f) => f.id === fillMode)?.label || fillMode}`} shortcut="F" isDark={isDark} iconColor={isDark ? '#C084FC' : '#9333EA'}>{fillIcon}</MacDockItem>
           <span className={dockDividerClass} style={{ backgroundColor: isDark ? '#FFFFFF' : '#0F172A' }} />
@@ -3302,11 +3868,11 @@ function WhiteboardCanvas() {
           <MacDockItem id="zoom-fit-selected" onClick={handleZoomFitSelected} label="Fit to Selected" shortcut="Shift+2" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'}>{Icons.zoomFitSelected}</MacDockItem>
           <MacDockItem id="tool-insert-space" onClick={() => selectToolCleanly('insert-space')} active={tool === 'insert-space'} label="Insert Space" shortcut="I" isDark={isDark} iconColor={isDark ? '#F59E0B' : '#D97706'}>{Icons.insertSpace}</MacDockItem>
           <span className={dockDividerClass} style={{ backgroundColor: isDark ? '#FFFFFF' : '#0F172A' }} />
-          <MacDockItem id="page-prev" onClick={handlePrevPage} disabled={activePageIdx <= 0} label="Previous Page" shortcut="← / [" isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={20} baseHeight={24}>{Icons.pagePrev}</MacDockItem>
-          <MacDockItem id="page-overview" onClick={() => { syncActivePageFromRefs(); syncPagesUI(); setPageOverviewOpen((p) => !p); }} active={pageOverviewOpen} label={`Pages (${activePageIdx + 1}/${pagesState.length})`} shortcut="O" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'} baseWidth={42} baseHeight={24}>
-            <span className="flex items-center gap-0.5 text-[10px] font-semibold tabular-nums leading-none"><span className="w-3.5 h-3.5">{Icons.pages}</span><span>{activePageIdx + 1}/{pagesState.length}</span></span>
+          <MacDockItem id="page-prev" onClick={handlePrevPage} disabled={isFirstVisualPage} label="Previous Page" shortcut="← / [" isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={20} baseHeight={24}>{Icons.pagePrev}</MacDockItem>
+          <MacDockItem id="page-overview" onClick={() => { syncActivePageFromRefs(); syncPagesUI(); setPageOverviewOpen((p) => !p); }} active={pageOverviewOpen} label={`Pages (${Math.max(1, currentVisualPos + 1)}/${pagesState.length})`} shortcut="O" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'} baseWidth={42} baseHeight={24}>
+            <span className="flex items-center gap-0.5 text-[10px] font-semibold tabular-nums leading-none"><span className="w-3.5 h-3.5">{Icons.pages}</span><span>{Math.max(1, currentVisualPos + 1)}/{pagesState.length}</span></span>
           </MacDockItem>
-          <MacDockItem id="page-next" onClick={handleNextPage} disabled={activePageIdx >= pagesState.length - 1} label="Next Page" shortcut="→ / ]" isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={20} baseHeight={24}>{Icons.pageNext}</MacDockItem>
+          <MacDockItem id="page-next" onClick={handleNextPage} disabled={isLastVisualPageEmpty} label="Next Page" shortcut="→ / ]" isDark={isDark} iconColor={isDark ? '#E2E8F0' : '#1E293B'} baseWidth={20} baseHeight={24}>{Icons.pageNext}</MacDockItem>
           <MacDockItem id="page-add" onClick={handleAddBlankPage} label="Add Blank Page (After Current)" shortcut="Shift+N" isDark={isDark} iconColor={isDark ? '#4ADE80' : '#16A34A'} baseWidth={24} baseHeight={24}>{Icons.pageAdd}</MacDockItem>
           <span className={dockDividerClass} style={{ backgroundColor: isDark ? '#FFFFFF' : '#0F172A' }} />
           <MacDockItem id="tool-assets" onClick={() => setAssetBrowserOpen((p) => !p)} active={assetBrowserOpen} label="Asset Browser" shortcut="X" isDark={isDark} iconColor={isDark ? '#FBBF24' : '#D97706'}>{Icons.assets}</MacDockItem>
@@ -3325,11 +3891,37 @@ function WhiteboardCanvas() {
           anchorRect={colorWheelAnchor}
           dockPosition={dockPosition}
           colorHex={activeWheelColorHex}
-          defaultHex={DEFAULT_SWATCH_COLORS[wheelSlotId] || DEFAULT_SWATCH_COLORS.custom}
+          defaultHex={activeWheelDefaultHex}
           isDark={isDark}
           onChange={handleCustomColorWheelChange}
           onReset={() => handleResetColorSlot(wheelSlotId)}
           onClose={() => { wheelHistoryPushedRef.current = false; setColorWheelOpen(false); }}
+        />
+      )}
+
+      {!focusMode && (
+        <ToolSettingsPopover
+          openTool={toolSettingsOpen}
+          anchorRect={toolSettingsAnchor}
+          dockPosition={dockPosition}
+          isDark={isDark}
+          strokeSize={strokeSize}
+          onChangeStrokeSize={handleSelectSize}
+          ghostStylusEnabled={ghostStylusEnabled}
+          onToggleGhostStylus={() => setGhostStylusEnabled((p) => !p)}
+          penTrailEnabled={penTrailEnabled}
+          onTogglePenTrail={() => setPenTrailEnabled((p) => !p)}
+          penTrailThickness={penTrailThickness}
+          onChangePenTrailThickness={setPenTrailThickness}
+          penTrailLength={penTrailLength}
+          onChangePenTrailLength={setPenTrailLength}
+          laserMode={laserMode}
+          onChangeLaserMode={setLaserMode}
+          laserThickness={laserThickness}
+          onChangeLaserThickness={setLaserThickness}
+          laserDuration={laserDuration}
+          onChangeLaserDuration={setLaserDuration}
+          onClose={() => setToolSettingsOpen(null)}
         />
       )}
 
@@ -3399,9 +3991,23 @@ function WhiteboardCanvas() {
 
       {!focusMode && (
         <div
-          onMouseEnter={handleHamburgerPanelEnter} onMouseLeave={scheduleHamburgerClose} onPointerDown={(e) => e.stopPropagation()}
-          className={`fixed z-40 rounded-xl border p-2 backdrop-blur-md ${isDark ? 'bg-[#1c1c1e]/95 border-white/12 text-white' : 'bg-white/95 border-slate-900/12 text-slate-900'}`}
-          style={{ ...getHamburgerPanelStyle(), boxShadow: isDark ? '0 16px 42px rgba(0,0,0,0.65)' : '0 16px 42px rgba(15,23,42,0.16)' }}
+          ref={hamburgerScrollRef}
+          onMouseEnter={handleHamburgerPanelEnter} onMouseLeave={scheduleHamburgerClose}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            const el = hamburgerScrollRef.current;
+            if (el) hamburgerDragScrollRef.current = { startY: e.clientY, startScroll: el.scrollTop, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const d = hamburgerDragScrollRef.current, el = hamburgerScrollRef.current;
+            if (!d || !el || (e.buttons & 1) === 0) return;
+            const dy = e.clientY - d.startY;
+            if (!d.moved && Math.abs(dy) > 6) d.moved = true;
+            if (d.moved) el.scrollTop = d.startScroll - dy;
+          }}
+          onPointerUp={() => { hamburgerDragScrollRef.current = null; }}
+          className={`fixed z-40 rounded-xl border p-2 backdrop-blur-md srk-no-scrollbar ${isDark ? 'bg-[#1c1c1e]/95 border-white/12 text-white' : 'bg-white/95 border-slate-900/12 text-slate-900'}`}
+          style={{ ...getHamburgerPanelStyle(), scrollbarWidth: 'thin', boxShadow: isDark ? '0 16px 42px rgba(0,0,0,0.65)' : '0 16px 42px rgba(15,23,42,0.16)' }}
         >
           <div className="space-y-0.5">
             <MenuBtn icon={Icons.undo} color={isDark ? '#FBBF24' : '#D97706'} label="Undo" shortcut="Ctrl+Z" disabled={!canUndo} onClick={handleUndo} />
@@ -3410,10 +4016,11 @@ function WhiteboardCanvas() {
           </div>
           <div className={`my-1.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-900/10'}`} />
           <div className="space-y-0.5">
-            <MenuBtn icon={Icons.grid} color={isDark ? '#818CF8' : '#4F46E5'} label={`Grid: ${gridMode}`} shortcut="G" onClick={() => setGridMode((p) => (p === 'dots' ? 'lines' : p === 'lines' ? 'none' : 'dots'))} />
+            <MenuBtn icon={Icons.grid} color={isDark ? '#818CF8' : '#4F46E5'} label={`Grid: ${gridMode}`} shortcut="G" onClick={() => setGridMode((p) => (p === 'dots' ? 'lines' : p === 'lines' ? 'horizontal' : p === 'horizontal' ? 'none' : 'dots'))} />
             <MenuBtn icon={isDark ? Icons.sun : Icons.moon} color={isDark ? '#FBBF24' : '#4F46E5'} label={`Theme: ${currentThemeObj.label}`} shortcut="Shift+T" onClick={handleCycleTheme} />
             <MenuBtn icon={dockPosIcon} color={isDark ? '#38BDF8' : '#0284C7'} label={`Dock: ${dockPosition.charAt(0).toUpperCase() + dockPosition.slice(1)}`} shortcut="Shift+D" onClick={handleCycleDockPosition} />
             <MenuBtn icon={Icons.focus} color={isDark ? '#34D399' : '#059669'} label="Focus Mode" shortcut="Ctrl+F" onClick={() => { setHamburgerOpen(false); setFocusMode(true); }} />
+            <MenuBtn icon={Icons.calculator} color={isDark ? '#34D399' : '#059669'} label="Calculator (FX-82)" onClick={() => { setHamburgerOpen(false); setCalculatorOpen((p) => !p); }} />
           </div>
           <div className={`my-1.5 h-px ${isDark ? 'bg-white/10' : 'bg-slate-900/10'}`} />
           <div className="space-y-0.5">
@@ -3428,6 +4035,22 @@ function WhiteboardCanvas() {
           <div className="space-y-0.5">
             <MenuBtn icon={<span className={`w-2.5 h-2.5 rounded-full block mx-auto mt-0.5 ${showDirtyDot ? 'bg-red-500' : 'bg-neutral-500'}`} />} color={isDark ? '#F87171' : '#DC2626'} label={`Unsaved Dot: ${showDirtyDot ? 'On' : 'Off'}`} onClick={() => setShowDirtyDot((p) => !p)} />
             <MenuBtn icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="w-full h-full"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>} color={isDark ? '#38BDF8' : '#0284C7'} label={`Clock (IST): ${showClock ? 'On' : 'Off'}`} onClick={() => setShowClock((p) => !p)} />
+            <MenuBtn
+              icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="w-full h-full"><path d="M12 2l7 4v6c0 5-3.5 9.5-7 10-3.5-.5-7-5-7-10V6l7-4z" /></svg>}
+              color={watermarkDisabled ? (isDark ? '#94A3B8' : '#64748B') : (isDark ? '#34D399' : '#059669')}
+              label={`Watermark: ${watermarkDisabled ? 'Off' : 'On'}`}
+              onClick={() => {
+                if (watermarkDisabled) {
+                  setWatermarkDisabled(false);
+                  try { localStorage.setItem(WATERMARK_DISABLED_KEY, 'false'); } catch {}
+                  showToast('Watermark Enabled');
+                } else {
+                  setHamburgerOpen(false);
+                  setWatermarkCodeInput('');
+                  setShowWatermarkCodePrompt(true);
+                }
+              }}
+            />
           </div>
         </div>
       )}
@@ -3456,6 +4079,50 @@ function WhiteboardCanvas() {
       )}
 
       {toast && <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full text-xs font-medium tracking-wide pointer-events-none ${isDark ? 'bg-neutral-900/90 text-white' : 'bg-white/95 text-slate-900'}`} style={{ boxShadow: isDark ? '0 4px 16px rgba(0,0,0,0.45)' : '0 4px 16px rgba(15,23,42,0.14)' }}>{toast}</div>}
+
+      {showWatermarkCodePrompt && (
+        <div onClick={() => setShowWatermarkCodePrompt(false)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: isDark ? 'rgba(0,0,0,0.56)' : 'rgba(15,23,42,0.3)', backdropFilter: 'blur(3px)' }}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-xs rounded-xl p-5 border ${isDark ? 'bg-[#1c1c1e] border-white/12 text-white' : 'bg-white border-slate-900/12 text-slate-900'}`} style={{ boxShadow: isDark ? '0 20px 60px rgba(0,0,0,0.72)' : '0 20px 60px rgba(15,23,42,0.18)' }}>
+            <h2 className="text-sm font-semibold tracking-wide mb-1.5">Disable Export Watermark</h2>
+            <p className={`text-xs mb-3 ${isDark ? 'text-white/65' : 'text-slate-600'}`}>Enter authorization code to disable the export watermark:</p>
+            <input
+              type="text"
+              autoFocus
+              value={watermarkCodeInput}
+              onChange={(e) => setWatermarkCodeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (WATERMARK_CODES.includes(watermarkCodeInput.trim())) {
+                    setWatermarkDisabled(true);
+                    try { localStorage.setItem(WATERMARK_DISABLED_KEY, 'true'); } catch {}
+                    setShowWatermarkCodePrompt(false);
+                    showToast('Watermark Disabled');
+                  } else showToast('Invalid code');
+                }
+              }}
+              placeholder="Enter code..."
+              className={`w-full px-3 py-1.5 rounded-lg border text-xs outline-none mb-3 ${isDark ? 'bg-black/40 border-white/15 text-white' : 'bg-slate-100 border-slate-900/15 text-slate-900'}`}
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowWatermarkCodePrompt(false)} className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${isDark ? 'bg-white/10 hover:bg-white/15 text-white/85' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}`}>Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (WATERMARK_CODES.includes(watermarkCodeInput.trim())) {
+                    setWatermarkDisabled(true);
+                    try { localStorage.setItem(WATERMARK_DISABLED_KEY, 'true'); } catch {}
+                    setShowWatermarkCodePrompt(false);
+                    showToast('Watermark Disabled');
+                  } else showToast('Invalid code');
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-white cursor-pointer"
+              >
+                Disable
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pendingImport && (
         <div onClick={() => setPendingImport(null)} className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: isDark ? 'rgba(0,0,0,0.56)' : 'rgba(15,23,42,0.3)', backdropFilter: 'blur(3px)' }}>
@@ -3514,6 +4181,12 @@ function WhiteboardCanvas() {
           </div>
         </div>
       )}
+
+      <MiniCalculatorModal
+        open={calculatorOpen}
+        isDark={isDark}
+        onClose={() => setCalculatorOpen(false)}
+      />
 
       <AssetBrowserModal
         open={assetBrowserOpen}
