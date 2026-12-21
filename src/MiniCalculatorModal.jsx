@@ -147,8 +147,8 @@ function evaluateFx82(expr, isDeg, ansVal) {
 function clampRectToViewport(r) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const w = Math.max(264, Math.min(vw - 16, r.w || 306));
-  const h = Math.max(365, Math.min(vh - 16, r.h || 420));
+  const w = Math.max(264, Math.min(vw - 16, r.w || 312));
+  const h = Math.max(400, Math.min(vh - 16, r.h || 460));
   const x = Math.max(8, Math.min(vw - w - 8, r.x ?? vw - w - 20));
   const y = Math.max(8, Math.min(vh - h - 8, r.y ?? vh - h - 20));
   return { x, y, w, h };
@@ -156,12 +156,12 @@ function clampRectToViewport(r) {
 
 function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onUpdateRect, onClose }) {
   const containerRef = useRef(null);
+  const displayScrollRef = useRef(null);
   const [expr, setExpr] = useState('');
   const [resultText, setResultText] = useState('0');
   const [ans, setAns] = useState(0);
   const [isDeg, setIsDeg] = useState(true);
   const [shiftFn, setShiftFn] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState([]);
   const [rect, setRect] = useState(() => clampRectToViewport(calc));
   const dragRef = useRef(null);
@@ -171,7 +171,6 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
   const degRef = useRef(isDeg);
   useEffect(() => { exprRef.current = expr; ansRef.current = ans; degRef.current = isDeg; }, [expr, ans, isDeg]);
 
-  // Always keep visible inside resized/restored window
   useEffect(() => {
     const clamped = clampRectToViewport(calc);
     setRect(clamped);
@@ -184,6 +183,12 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
     if (isActive) containerRef.current?.focus({ preventScroll: true });
   }, [isActive]);
 
+  // Keep scrolling LCD tape pinned to the newest calculation at the bottom
+  useEffect(() => {
+    const el = displayScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [history.length, expr, resultText]);
+
   const handleEqual = () => {
     const cur = exprRef.current.trim();
     if (!cur) return;
@@ -192,10 +197,19 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
       const valStr = String(val);
       setAns(val);
       setResultText(valStr);
-      setHistory((prev) => [{ expr: cur, res: valStr, id: Date.now() + Math.random() }, ...prev].slice(0, 40));
+      setHistory((prev) => [...prev, { expr: cur, res: valStr, id: Date.now() + Math.random() }].slice(-60));
       setExpr(valStr);
     } catch {
       setResultText('Syntax / Math Error');
+    }
+  };
+
+  const handleClear = () => {
+    if (!expr && resultText === '0') {
+      setHistory([]);
+    } else {
+      setExpr('');
+      setResultText('0');
     }
   };
 
@@ -212,7 +226,7 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
     }
     if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); e.stopPropagation(); handleEqual(); return; }
     if (e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); setExpr((p) => p.slice(0, -1)); return; }
-    if (e.key === 'Delete' || e.key.toLowerCase() === 'c') { e.preventDefault(); e.stopPropagation(); setExpr(''); setResultText('0'); }
+    if (e.key === 'Delete' || e.key.toLowerCase() === 'c') { e.preventDefault(); e.stopPropagation(); handleClear(); }
   };
 
   useEffect(() => {
@@ -220,11 +234,9 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
       const d = dragRef.current;
       if (!d) return;
       if (d.mode === 'move') {
-        const next = clampRectToViewport({ ...rect, x: d.origX + (e.clientX - d.startX), y: d.origY + (e.clientY - d.startY) });
-        setRect(next);
+        setRect(clampRectToViewport({ ...rect, x: d.origX + (e.clientX - d.startX), y: d.origY + (e.clientY - d.startY) }));
       } else if (d.mode === 'resize') {
-        const next = clampRectToViewport({ ...rect, w: Math.max(264, Math.min(540, d.origW + (e.clientX - d.startX))), h: Math.max(365, Math.min(680, d.origH + (e.clientY - d.startY))) });
-        setRect(next);
+        setRect(clampRectToViewport({ ...rect, w: Math.max(264, Math.min(540, d.origW + (e.clientX - d.startX))), h: Math.max(400, Math.min(720, d.origH + (e.clientY - d.startY))) }));
       }
     };
     const onUp = () => {
@@ -290,14 +302,6 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => setShowHistory((p) => !p)}
-            title="Calculation History"
-            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${showHistory ? 'bg-sky-500/25 text-sky-300' : isDark ? 'hover:bg-white/15 text-white/75' : 'hover:bg-slate-200 text-slate-600'}`}
-          >
-            ↺
-          </button>
-          <button
-            type="button"
             onClick={onAddNew}
             title="Open Another Calculator"
             className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer ${isDark ? 'hover:bg-white/15 text-emerald-300' : 'hover:bg-slate-200 text-emerald-700'}`}
@@ -308,84 +312,85 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
         </div>
       </div>
 
-      {/* Display */}
-      <div className={`rounded-xl px-2.5 py-2 mb-2 border flex flex-col items-end justify-between min-h-[54px] ${isDark ? 'bg-black/45 border-white/12' : 'bg-white/80 border-slate-900/10'}`}>
-        <div className="w-full text-right text-[11px] opacity-65 truncate tabular-nums">{expr || '0'}</div>
-        <div className="w-full text-right text-base font-bold truncate tabular-nums">{resultText}</div>
-      </div>
-
-      {showHistory ? (
-        <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
-          {history.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-xs opacity-50">No calculations yet</div>
-          ) : (
-            history.map((item) => (
+      {/* Inline Scrolling Output + History Tape Display */}
+      <div
+        ref={displayScrollRef}
+        className={`rounded-xl px-2.5 py-2 mb-2 border flex flex-col justify-end overflow-y-auto shrink-0 ${
+          isDark ? 'bg-black/45 border-white/12' : 'bg-white/85 border-slate-900/10'
+        }`}
+        style={{ height: '108px' }}
+      >
+        {history.length > 0 && (
+          <div className="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-current/10">
+            {history.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => { setExpr(item.expr); setResultText(item.res); setShowHistory(false); }}
-                className={`w-full text-right px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${isDark ? 'bg-white/5 border-white/10 hover:bg-white/12' : 'bg-white/70 border-slate-900/10 hover:bg-white'}`}
+                onClick={() => { setExpr(item.res); setResultText(item.res); }}
+                title="Click to reuse result"
+                className="w-full text-right text-[10px] opacity-60 hover:opacity-100 truncate tabular-nums cursor-pointer leading-tight"
               >
-                <div className="text-[10px] opacity-60 truncate tabular-nums">{item.expr}</div>
-                <div className="font-bold tabular-nums">= {item.res}</div>
+                {item.expr} = <span className="font-semibold">{item.res}</span>
               </button>
-            ))
-          )}
+            ))}
+          </div>
+        )}
+        <div className="w-full text-right text-[11px] opacity-70 truncate tabular-nums shrink-0">{expr || '0'}</div>
+        <div className="w-full text-right text-base font-bold truncate tabular-nums shrink-0">{resultText}</div>
+      </div>
+
+      {/* Scientific Keys */}
+      <div className="grid grid-cols-5 gap-1 mb-1.5">
+        <button type="button" onClick={() => appendToken(shiftFn ? 'asin(' : 'sin(')} className={sciBtn}>{shiftFn ? 'sin⁻¹' : 'sin'}</button>
+        <button type="button" onClick={() => appendToken(shiftFn ? 'acos(' : 'cos(')} className={sciBtn}>{shiftFn ? 'cos⁻¹' : 'cos'}</button>
+        <button type="button" onClick={() => appendToken(shiftFn ? 'atan(' : 'tan(')} className={sciBtn}>{shiftFn ? 'tan⁻¹' : 'tan'}</button>
+        <button type="button" onClick={() => appendToken(shiftFn ? '10^(' : 'log(')} className={sciBtn}>{shiftFn ? '10ˣ' : 'log'}</button>
+        <button type="button" onClick={() => appendToken(shiftFn ? 'exp(' : 'ln(')} className={sciBtn}>{shiftFn ? 'eˣ' : 'ln'}</button>
+
+        <button type="button" onClick={() => appendToken('sqrt(')} className={sciBtn}>√</button>
+        <button type="button" onClick={() => appendToken(shiftFn ? '^3' : '^2')} className={sciBtn}>{shiftFn ? 'x³' : 'x²'}</button>
+        <button type="button" onClick={() => appendToken('^')} className={sciBtn}>xʸ</button>
+        <button type="button" onClick={() => appendToken('!')} className={sciBtn}>n!</button>
+        <button type="button" onClick={() => appendToken('π')} className={sciBtn}>π</button>
+
+        <button type="button" onClick={() => appendToken('(')} className={sciBtn}>(</button>
+        <button type="button" onClick={() => appendToken(')')} className={sciBtn}>)</button>
+        <button type="button" onClick={() => appendToken('e')} className={sciBtn}>e</button>
+        <button type="button" onClick={() => appendToken('^(-1)')} className={sciBtn}>1/x</button>
+        <button type="button" onClick={() => appendToken('Ans')} className={sciBtn}>Ans</button>
+      </div>
+
+      {/* Main Keypad */}
+      <div className="grid grid-cols-4 gap-1 flex-1">
+        <button type="button" onClick={() => appendToken('7')} className={numBtn}>7</button>
+        <button type="button" onClick={() => appendToken('8')} className={numBtn}>8</button>
+        <button type="button" onClick={() => appendToken('9')} className={numBtn}>9</button>
+        <div className="grid grid-cols-2 gap-1">
+          <button type="button" onClick={() => setExpr((p) => p.slice(0, -1))} className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/25 hover:bg-rose-500/40 text-rose-300' : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-700'}`}>DEL</button>
+          <button type="button" onClick={handleClear} title="Clear (press twice to clear history)" className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/30 hover:bg-rose-500/45 text-rose-200' : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-700'}`}>AC</button>
         </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-5 gap-1 mb-1.5">
-            <button type="button" onClick={() => appendToken(shiftFn ? 'asin(' : 'sin(')} className={sciBtn}>{shiftFn ? 'sin⁻¹' : 'sin'}</button>
-            <button type="button" onClick={() => appendToken(shiftFn ? 'acos(' : 'cos(')} className={sciBtn}>{shiftFn ? 'cos⁻¹' : 'cos'}</button>
-            <button type="button" onClick={() => appendToken(shiftFn ? 'atan(' : 'tan(')} className={sciBtn}>{shiftFn ? 'tan⁻¹' : 'tan'}</button>
-            <button type="button" onClick={() => appendToken(shiftFn ? '10^(' : 'log(')} className={sciBtn}>{shiftFn ? '10ˣ' : 'log'}</button>
-            <button type="button" onClick={() => appendToken(shiftFn ? 'exp(' : 'ln(')} className={sciBtn}>{shiftFn ? 'eˣ' : 'ln'}</button>
 
-            <button type="button" onClick={() => appendToken('sqrt(')} className={sciBtn}>√</button>
-            <button type="button" onClick={() => appendToken(shiftFn ? '^3' : '^2')} className={sciBtn}>{shiftFn ? 'x³' : 'x²'}</button>
-            <button type="button" onClick={() => appendToken('^')} className={sciBtn}>xʸ</button>
-            <button type="button" onClick={() => appendToken('!')} className={sciBtn}>n!</button>
-            <button type="button" onClick={() => appendToken('π')} className={sciBtn}>π</button>
+        <button type="button" onClick={() => appendToken('4')} className={numBtn}>4</button>
+        <button type="button" onClick={() => appendToken('5')} className={numBtn}>5</button>
+        <button type="button" onClick={() => appendToken('6')} className={numBtn}>6</button>
+        <div className="grid grid-cols-2 gap-1">
+          <button type="button" onClick={() => appendToken('×')} className={opBtn}>×</button>
+          <button type="button" onClick={() => appendToken('÷')} className={opBtn}>÷</button>
+        </div>
 
-            <button type="button" onClick={() => appendToken('(')} className={sciBtn}>(</button>
-            <button type="button" onClick={() => appendToken(')')} className={sciBtn}>)</button>
-            <button type="button" onClick={() => appendToken('e')} className={sciBtn}>e</button>
-            <button type="button" onClick={() => appendToken('^(-1)')} className={sciBtn}>1/x</button>
-            <button type="button" onClick={() => appendToken('Ans')} className={sciBtn}>Ans</button>
-          </div>
+        <button type="button" onClick={() => appendToken('1')} className={numBtn}>1</button>
+        <button type="button" onClick={() => appendToken('2')} className={numBtn}>2</button>
+        <button type="button" onClick={() => appendToken('3')} className={numBtn}>3</button>
+        <div className="grid grid-cols-2 gap-1">
+          <button type="button" onClick={() => appendToken('+')} className={opBtn}>+</button>
+          <button type="button" onClick={() => appendToken('-')} className={opBtn}>−</button>
+        </div>
 
-          <div className="grid grid-cols-4 gap-1 flex-1">
-            <button type="button" onClick={() => appendToken('7')} className={numBtn}>7</button>
-            <button type="button" onClick={() => appendToken('8')} className={numBtn}>8</button>
-            <button type="button" onClick={() => appendToken('9')} className={numBtn}>9</button>
-            <div className="grid grid-cols-2 gap-1">
-              <button type="button" onClick={() => setExpr((p) => p.slice(0, -1))} className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/25 hover:bg-rose-500/40 text-rose-300' : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-700'}`}>DEL</button>
-              <button type="button" onClick={() => { setExpr(''); setResultText('0'); }} className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/30 hover:bg-rose-500/45 text-rose-200' : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-700'}`}>AC</button>
-            </div>
-
-            <button type="button" onClick={() => appendToken('4')} className={numBtn}>4</button>
-            <button type="button" onClick={() => appendToken('5')} className={numBtn}>5</button>
-            <button type="button" onClick={() => appendToken('6')} className={numBtn}>6</button>
-            <div className="grid grid-cols-2 gap-1">
-              <button type="button" onClick={() => appendToken('×')} className={opBtn}>×</button>
-              <button type="button" onClick={() => appendToken('÷')} className={opBtn}>÷</button>
-            </div>
-
-            <button type="button" onClick={() => appendToken('1')} className={numBtn}>1</button>
-            <button type="button" onClick={() => appendToken('2')} className={numBtn}>2</button>
-            <button type="button" onClick={() => appendToken('3')} className={numBtn}>3</button>
-            <div className="grid grid-cols-2 gap-1">
-              <button type="button" onClick={() => appendToken('+')} className={opBtn}>+</button>
-              <button type="button" onClick={() => appendToken('-')} className={opBtn}>−</button>
-            </div>
-
-            <button type="button" onClick={() => appendToken('0')} className={numBtn}>0</button>
-            <button type="button" onClick={() => appendToken('.')} className={numBtn}>.</button>
-            <button type="button" onClick={() => appendToken('%')} className={numBtn}>%</button>
-            <button type="button" onClick={handleEqual} className="rounded-lg text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white cursor-pointer">=</button>
-          </div>
-        </>
-      )}
+        <button type="button" onClick={() => appendToken('0')} className={numBtn}>0</button>
+        <button type="button" onClick={() => appendToken('.')} className={numBtn}>.</button>
+        <button type="button" onClick={() => appendToken('%')} className={numBtn}>%</button>
+        <button type="button" onClick={handleEqual} className="rounded-lg text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white cursor-pointer">=</button>
+      </div>
 
       <div
         onPointerDown={(e) => {
