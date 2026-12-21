@@ -366,7 +366,7 @@ function disposeSceneResources(root, material, mixer = null) {
 function positionCamera(camera, orbit) {
   const theta = orbit?.theta ?? 0.65;
   const phi = Math.max(0.04, Math.min(Math.PI - 0.04, orbit?.phi ?? 1.15));
-  const dist = Math.max(1.6, Math.min(12, orbit?.distance ?? 4.2));
+  const dist = Math.max(1.6, Math.min(14, orbit?.distance ?? 6.0));
   const px = orbit?.panX ?? 0;
   const py = orbit?.panY ?? 0;
   camera.position.set(
@@ -391,7 +391,7 @@ function getSnapshotRenderer(width, height) {
 export function renderProceduralToSnapshot(
   kind,
   colorHex = '#38bdf8',
-  orbitState = { theta: -0.56, phi: 1.08, distance: 4.3, wireframe: false, panX: 0, panY: 0 },
+  orbitState = { theta: -0.56, phi: 1.08, distance: 6.0, wireframe: false, panX: 0, panY: 0 },
   width = 512,
   height = 512
 ) {
@@ -410,7 +410,7 @@ export function renderProceduralToSnapshot(
 export function renderObjToSnapshot(
   objText,
   colorHex = '#ffc034',
-  orbitState = { theta: 0.65, phi: 1.15, distance: 4.2, wireframe: false },
+  orbitState = { theta: 0.65, phi: 1.15, distance: 6.0, wireframe: false },
   width = 512,
   height = 512
 ) {
@@ -428,7 +428,7 @@ export function renderObjToSnapshot(
 export async function renderModelToSnapshot(
   modelSource,
   colorHex = '#ffc034',
-  orbitState = { theta: 0.65, phi: 1.15, distance: 4.2, wireframe: false },
+  orbitState = { theta: 0.65, phi: 1.15, distance: 6.0, wireframe: false },
   animTime = 0,
   width = 512,
   height = 512
@@ -567,7 +567,7 @@ export function renderBackgroundModelFrame(item, colorHex, now, pixelSize = 384,
       orbit: {
         theta: item.orbitState?.theta ?? 0.65,
         phi: item.orbitState?.phi ?? 1.15,
-        distance: item.orbitState?.distance ?? 4.2,
+        distance: item.orbitState?.distance ?? 6.0,
         panX: item.orbitState?.panX ?? 0,
         panY: item.orbitState?.panY ?? 0,
         wireframe: Boolean(item.orbitState?.wireframe),
@@ -664,7 +664,7 @@ export default function Model3DViewer({
   const orbitRef = useRef({
     theta: item.orbitState?.theta ?? 0.65,
     phi: item.orbitState?.phi ?? 1.15,
-    distance: item.orbitState?.distance ?? 4.2,
+    distance: item.orbitState?.distance ?? 6.0,
     panX: item.orbitState?.panX ?? 0,
     panY: item.orbitState?.panY ?? 0,
     wireframe: Boolean(item.orbitState?.wireframe),
@@ -886,7 +886,7 @@ export default function Model3DViewer({
       const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       if (pinchDistRef.current) {
         const ratio = pinchDistRef.current / dist;
-        orbitRef.current.distance = Math.max(1.6, Math.min(12, orbitRef.current.distance * ratio));
+        orbitRef.current.distance = Math.max(1.6, Math.min(14, orbitRef.current.distance * ratio));
         engineRef.current?.renderNow();
       }
       pinchDistRef.current = dist;
@@ -923,7 +923,7 @@ export default function Model3DViewer({
 
   const onWheel = (e) => {
     e.stopPropagation();
-    orbitRef.current.distance = Math.max(1.6, Math.min(12, orbitRef.current.distance * (e.deltaY > 0 ? 1.08 : 0.92)));
+    orbitRef.current.distance = Math.max(1.6, Math.min(14, orbitRef.current.distance * (e.deltaY > 0 ? 1.08 : 0.92)));
     engineRef.current?.renderNow();
   };
 
@@ -996,12 +996,12 @@ export default function Model3DViewer({
           onClick={() => {
             const defOrbit =
               item.proceduralKind === 'xy-plane'
-                ? { theta: 0, phi: 0.06, distance: 4.3 }
+                ? { theta: 0, phi: 0.06, distance: 6.3 }
                 : item.proceduralKind === 'cube-simple'
-                ? { theta: -0.56, phi: 1.08, distance: 4.3 }
+                ? { theta: -0.56, phi: 1.08, distance: 6.0 }
                 : item.proceduralKind === 'cube-xyz'
-                ? { theta: 0.68, phi: 1.02, distance: 4.5 }
-                : { theta: 0.65, phi: 1.15, distance: 4.2 };
+                ? { theta: 0.68, phi: 1.02, distance: 6.3 }
+                : { theta: 0.65, phi: 1.15, distance: 6.0 };
             orbitRef.current = { ...defOrbit, panX: 0, panY: 0, wireframe: orbitRef.current.wireframe };
             engineRef.current?.renderNow();
           }}
