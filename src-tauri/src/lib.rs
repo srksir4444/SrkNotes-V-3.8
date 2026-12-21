@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +40,40 @@ fn read_opened_file(path: String) -> Result<String, String> {
 fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
     let clean = path.trim().trim_matches('"');
     std::fs::read(clean).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn reveal_in_folder(path: String) -> Result<(), String> {
+    let clean = path.trim().trim_matches('"').to_string();
+    if clean.is_empty() {
+        return Err("Empty path".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(format!("/select,{}", clean.replace('/', "\\")))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-R", &clean])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let dir = Path::new(&clean)
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or(clean);
+        Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -108,6 +143,7 @@ pub fn run() {
             get_opened_file,
             read_opened_file,
             read_file_bytes,
+            reveal_in_folder,
             scan_asset_folder
         ])
         .run(tauri::generate_context!())
