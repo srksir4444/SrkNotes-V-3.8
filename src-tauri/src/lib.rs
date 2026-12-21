@@ -44,14 +44,22 @@ fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 fn reveal_in_folder(path: String) -> Result<(), String> {
-    let clean = path.trim().trim_matches('"').to_string();
+    let mut clean = path.trim().trim_matches('"').to_string();
+    if let Some(rest) = clean.strip_prefix("file:///") {
+        clean = rest.to_string();
+    }
     if clean.is_empty() {
         return Err("Empty path".to_string());
     }
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        let mut win_path = clean.replace('/', "\\");
+        if let Some(stripped) = win_path.strip_prefix("\\\\?\\") {
+            win_path = stripped.to_string();
+        }
         Command::new("explorer")
-            .arg(format!("/select,{}", clean.replace('/', "\\")))
+            .raw_arg(format!("/select,\"{}\"", win_path))
             .spawn()
             .map_err(|e| e.to_string())?;
     }
