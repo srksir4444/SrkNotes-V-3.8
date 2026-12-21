@@ -325,6 +325,19 @@ function isPointNearStroke(wx, wy, item, th) {
   if (item.closed && pts.length > 2 && distToSegmentSq(wx, wy, pts[pts.length - 1].x, pts[pts.length - 1].y, pts[0].x, pts[0].y) <= hitSq) return true;
   return Boolean(item.fill && item.fill !== 'none' && pts.length > 2 && isPointInPolygon(wx, wy, pts));
 }
+function eraseStrokesAtPoint(strokes, wx, wy, th) {
+  const hitGroupIds = new Set();
+  const directHitIds = new Set();
+  for (const s of strokes) {
+    if (isErasableItem(s) && isPointNearStroke(wx, wy, s, th)) {
+      directHitIds.add(s.id);
+      if (s.groupId) hitGroupIds.add(s.groupId);
+    }
+  }
+  if (!directHitIds.size) return strokes;
+  // Eraser deletes entire group if any member in the group is touched
+  return strokes.filter((s) => !(isErasableItem(s) && (directHitIds.has(s.id) || (s.groupId && hitGroupIds.has(s.groupId)))));
+}
 function isItemHitByLasso(item, lPts, lB, tr) {
   if (!lPts || lPts.length < 2) return false;
   if (!boxesIntersect(item.bounds || computeBounds(item), { minX: lB.minX - tr, minY: lB.minY - tr, maxX: lB.maxX + tr, maxY: lB.maxY + tr })) return false;
@@ -679,8 +692,7 @@ function drawGrid(ctx, cam, w, h, gm, tObj) {
     const ms = step * 4; ctx.lineWidth = 1;
     for (let wy = sy0; wy <= wb; wy += step) { const sy = Math.round(wy * cam.zoom + cam.y) + 0.5; ctx.strokeStyle = Math.abs(wy % ms) < 0.001 ? tObj.gridMajorLine : tObj.gridLine; ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke(); }
   } else if (gm === 'notebook') {
-    // Ruled rough-page notebook: horizontal ruled lines + vertical double red margin line + Date header box
-    const headerWorldY = 128, marginWorldX = 148;
+    const headerWorldY = 230, marginWorldX = 360;
     const headerScreenY = headerWorldY * cam.zoom + cam.y;
     const marginScreenX = marginWorldX * cam.zoom + cam.x;
     ctx.lineWidth = 1;
@@ -692,27 +704,29 @@ function drawGrid(ctx, cam, w, h, gm, tObj) {
     }
     const redMain = tObj.mode === 'dark' ? 'rgba(248, 113, 113, 0.45)' : 'rgba(220, 38, 38, 0.50)';
     const redSub = tObj.mode === 'dark' ? 'rgba(248, 113, 113, 0.30)' : 'rgba(220, 38, 38, 0.32)';
-    // Vertical double red margin lines
     ctx.strokeStyle = redMain; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(marginScreenX, 0); ctx.lineTo(marginScreenX, h); ctx.stroke();
     ctx.strokeStyle = redSub; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(marginScreenX + 5, 0); ctx.lineTo(marginScreenX + 5, h); ctx.stroke();
-    // Top horizontal double red header lines
+
     ctx.strokeStyle = redMain; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(0, headerScreenY); ctx.lineTo(w, headerScreenY); ctx.stroke();
     ctx.strokeStyle = redSub; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, headerScreenY - 5); ctx.lineTo(w, headerScreenY - 5); ctx.stroke();
-    // Date / Page box in top-left margin
-    const bx = marginScreenX - Math.max(76, 112 * cam.zoom), by = headerScreenY - Math.max(42, 62 * cam.zoom);
-    const bw = Math.max(66, 98 * cam.zoom), bh = Math.max(30, 46 * cam.zoom);
+
+    // 3x larger Date / Page box in top-left corner
+    const bw = Math.max(90, 280 * cam.zoom), bh = Math.max(44, 126 * cam.zoom);
+    const bx = marginScreenX - bw - Math.max(12, 20 * cam.zoom);
+    const by = headerScreenY - bh - Math.max(10, 16 * cam.zoom);
     if (bx + bw > 0 && by + bh > 0) {
-      ctx.strokeStyle = redMain; ctx.lineWidth = 1.1;
+      ctx.strokeStyle = redMain; ctx.lineWidth = 1.3;
       ctx.strokeRect(bx, by, bw, bh);
       ctx.beginPath(); ctx.moveTo(bx, by + bh * 0.5); ctx.lineTo(bx + bw, by + bh * 0.5); ctx.stroke();
       ctx.fillStyle = redMain;
-      ctx.font = `600 ${Math.max(9, Math.round(11 * cam.zoom))}px ${TEXT_FONT_FAMILY}`;
-      ctx.fillText('Date:', bx + 6, by + bh * 0.33);
-      ctx.fillText('Page:', bx + 6, by + bh * 0.82);
+      ctx.font = `600 ${Math.max(11, Math.round(18 * cam.zoom))}px ${TEXT_FONT_FAMILY}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Date:', bx + Math.max(8, 12 * cam.zoom), by + bh * 0.27);
+      ctx.fillText('Page:', bx + Math.max(8, 12 * cam.zoom), by + bh * 0.77);
     }
   }
   ctx.restore();
@@ -720,12 +734,10 @@ function drawGrid(ctx, cam, w, h, gm, tObj) {
 function drawGhostStylus(ctx, x, y, angleRad, kind, accentHex, isDark) {
   ctx.save();
   ctx.translate(x, y);
-  // Bottom-right at 15° from vertical (75° from horizontal on right side)
   ctx.rotate(angleRad);
   const barrelLen = 216;
   const r = kind === 'pencil' ? 6.5 : kind === 'laser' ? 7 : 8.5;
 
-  // Gradient fading smoothly from 100% opacity at tip (x=0) to 0% at tail end (x=barrelLen)
   const fillGrad = ctx.createLinearGradient(0, 0, barrelLen, 0);
   fillGrad.addColorStop(0, isDark ? 'rgba(226,232,240,0.88)' : 'rgba(51,65,85,0.85)');
   fillGrad.addColorStop(0.45, isDark ? 'rgba(203,213,225,0.48)' : 'rgba(71,85,105,0.45)');
@@ -754,7 +766,6 @@ function drawGhostStylus(ctx, x, y, angleRad, kind, accentHex, isDark) {
   ctx.strokeStyle = strokeGrad;
   ctx.stroke();
 
-  // Tip & collar accent (100% crisp at tip)
   ctx.shadowBlur = 0;
   ctx.fillStyle = accentHex;
   ctx.globalAlpha = 0.85;
@@ -1067,7 +1078,6 @@ function WhiteboardCanvas() {
     neon: { ...DEFAULT_LASER_CONFIGS.neon },
     pen: { ...DEFAULT_LASER_CONFIGS.pen },
   }));
-  const [laserGhostEnabled, setLaserGhostEnabled] = useState(false);
   const [watermarkDisabled, setWatermarkDisabled] = useState(() => {
     try { return localStorage.getItem(WATERMARK_DISABLED_KEY) === 'true'; } catch { return false; }
   });
@@ -1119,7 +1129,7 @@ function WhiteboardCanvas() {
   const isolatedGroupIdRef = useRef(null);
   const lastSelectClickRef = useRef({ x: -9999, y: -9999, time: 0 });
   const marqueeRectRef = useRef(null);
-  const ghostStylusPosRef = useRef({ x: 400, y: 300, angle: (75 * Math.PI) / 180, visible: false, active: false });
+  const ghostStylusPosRef = useRef({ x: 400, y: 300, angle: (75 * Math.PI) / 180, speed: 0, lastX: 400, lastY: 300, lastTime: 0, visible: false, active: false });
 
   const activeModeKey = isDarkTheme(theme) ? 'dark' : 'light';
   const swatchColors = {
@@ -1138,13 +1148,13 @@ function WhiteboardCanvas() {
   const docHistoryRef = useRef({ past: [], future: [] });
   const eraserTrailRef = useRef([]), erasedThisDragRef = useRef(false), preEraseSnapshotRef = useRef(null);
   const ctrlTempEraserRef = useRef(false), ctrlPrevToolRef = useRef('draw'), rightMouseEraserRef = useRef(false);
-  const laserStrokesRef = useRef([]), activeLaserRef = useRef(null), laserHoverTrailRef = useRef([]);
+  const laserStrokesRef = useRef([]), activeLaserRef = useRef(null), laserLastActivityRef = useRef(0), laserHoverTrailRef = useRef([]);
   const holdTimerRef = useRef(null), holdAnchorRef = useRef(null);
   const isPanningRef = useRef(false), panStartRef = useRef({ x: 0, y: 0, camX: 0, camY: 0 });
   const activePointersRef = useRef(new Map()), pinchStateRef = useRef(null);
   const imageCacheRef = useRef(new Map()), needsRenderRef = useRef(true), toastTimerRef = useRef(null);
 
-  const stateRef = useRef({ theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, laserGhostEnabled, watermarkDisabled, editingTextId: null, editingModelId: null });
+  const stateRef = useRef({ theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, watermarkDisabled, editingTextId: null, editingModelId: null });
 
   useEffect(() => {
     editingTextRef.current = editingText; editingModelRef.current = editingModel;
@@ -1155,11 +1165,11 @@ function WhiteboardCanvas() {
     pieMenuRef.current = pieMenu; sectionsRef.current = sections; panelDragRef.current = panelDrag;
     pageOverviewOpenRef.current = pageOverviewOpen; selectedPageIdsRef.current = selectedPageIds;
 
-    stateRef.current = { theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, laserGhostEnabled, watermarkDisabled, editingTextId: editingText && !editingText.isNew ? editingText.id : null, editingModelId: editingModel ? editingModel.id : null };
+    stateRef.current = { theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, watermarkDisabled, editingTextId: editingText && !editingText.isNew ? editingText.id : null, editingModelId: editingModel ? editingModel.id : null };
     if (tool !== 'insert-space') insertSpaceHoverYRef.current = null;
     if (tool !== 'polygon' && polygonDraftRef.current) polygonDraftRef.current = null;
     needsRenderRef.current = true;
-  }, [theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, laserGhostEnabled, watermarkDisabled, editingText, editingModel, showStartModal, showNewBoardPrompt, showExportPrompt, showClosePrompt, pendingImport, assetBrowserOpen, showWatermarkCodePrompt, pieMenu, sections, panelDrag, pageOverviewOpen, selectedPageIds]);
+  }, [theme, tool, colorId, swatchColors, wheelSlotId, toolColors, strokeSize, dashStyle, fillMode, gridMode, dockPosition, isSpacePressed, focusMode, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, watermarkDisabled, editingText, editingModel, showStartModal, showNewBoardPrompt, showExportPrompt, showClosePrompt, pendingImport, assetBrowserOpen, showWatermarkCodePrompt, pieMenu, sections, panelDrag, pageOverviewOpen, selectedPageIds]);
 
   const bumpModelOverlay = useCallback(() => {
     setSelectionTick((t) => (t + 1) % 100000);
@@ -1168,11 +1178,18 @@ function WhiteboardCanvas() {
 
   useEffect(() => {
     const onMove = (e) => {
+      const now = performance.now();
+      const gs = ghostStylusPosRef.current;
+      const dt = Math.max(8, now - (gs.lastTime || now));
+      const dist = Math.hypot(e.clientX - gs.lastX, e.clientY - gs.lastY);
+      const instSpeed = dist / dt; // px per ms
+      gs.speed = gs.speed * 0.6 + instSpeed * 0.4;
+      gs.lastX = e.clientX; gs.lastY = e.clientY; gs.lastTime = now;
       lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+
       const t = stateRef.current.tool;
-      const showGhostNow = (stateRef.current.ghostStylusEnabled && (t === 'draw' || t === 'pencil')) || (stateRef.current.laserGhostEnabled && t === 'laser');
-      if (showGhostNow) {
-        ghostStylusPosRef.current.visible = true;
+      if (stateRef.current.ghostStylusEnabled && (t === 'draw' || t === 'pencil' || t === 'laser')) {
+        gs.visible = true;
         needsRenderRef.current = true;
       }
       if (stateRef.current.isSpacePressed && !showStartModalRef.current && !showNewBoardPromptRef.current && !showExportPromptRef.current && !showClosePromptRef.current && !pendingImportRef.current && !assetBrowserOpenRef.current && !showWatermarkCodePromptRef.current && !editingTextRef.current && !editingModelRef.current && !(pieMenuRef.current && !pieMenuRef.current.closing)) {
@@ -1228,10 +1245,9 @@ function WhiteboardCanvas() {
         penTrailLength,
         laserType,
         laserConfigs,
-        laserGhostEnabled,
       }));
     } catch {}
-  }, [customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, laserGhostEnabled]);
+  }, [customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs]);
 
   const captureLiveModelsOnCurrentPage = useCallback(() => {
     let changed = false;
@@ -1614,7 +1630,6 @@ function WhiteboardCanvas() {
           pen: { ...DEFAULT_LASER_CONFIGS.pen, ...(p.laserConfigs.pen || {}) },
         });
       }
-      if (typeof p.laserGhostEnabled === 'boolean') setLaserGhostEnabled(p.laserGhostEnabled);
       if (p.customSwatchOverrides && typeof p.customSwatchOverrides === 'object') {
         setCustomSwatchOverrides({ dark: p.customSwatchOverrides.dark || {}, light: p.customSwatchOverrides.light || {} });
       }
@@ -1746,7 +1761,7 @@ function WhiteboardCanvas() {
     await removeRecentFile(entry.id); showToast('File not found');
   }, [loadParsedBoard, registerRecentFile, removeRecentFile, showToast]);
 
-  useEffect(() => { saveToStorage(); }, [theme, gridMode, dockPosition, customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, laserGhostEnabled, saveToStorage]);
+  useEffect(() => { saveToStorage(); }, [theme, gridMode, dockPosition, customSwatchOverrides, showDirtyDot, showClock, ghostStylusEnabled, penTrailEnabled, penTrailThickness, penTrailLength, laserType, laserConfigs, saveToStorage]);
   const screenToWorld = useCallback((sx, sy) => ({ x: (sx - cameraRef.current.x) / cameraRef.current.zoom, y: (sy - cameraRef.current.y) / cameraRef.current.zoom }), []);
 
   const handleSpawnCalculator = useCallback(() => {
@@ -1754,7 +1769,7 @@ function WhiteboardCanvas() {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     setCalculators((prev) => {
       const idx = prev.length;
-      const w = 306, h = 420;
+      const w = 312, h = 460;
       const baseX = Math.max(12, Math.min(vw - w - 12, vw - w - 24 - idx * 28));
       const baseY = Math.max(56, Math.min(vh - h - 12, vh - h - 24 - idx * 28));
       const id = `calc_${makeId()}`;
@@ -1772,11 +1787,11 @@ function WhiteboardCanvas() {
       showToast('Pencil reset to default');
     } else if (targetKey === 'laser:neon') {
       setLaserConfigs((prev) => ({ ...prev, neon: { ...DEFAULT_LASER_CONFIGS.neon } }));
-      setLaserGhostEnabled(false);
+      setGhostStylusEnabled(false);
       showToast('Neon Laser reset to default');
     } else if (targetKey === 'laser:pen') {
       setLaserConfigs((prev) => ({ ...prev, pen: { ...DEFAULT_LASER_CONFIGS.pen } }));
-      setLaserGhostEnabled(false);
+      setGhostStylusEnabled(false);
       showToast('Pen Laser reset to default');
     }
   }, [showToast]);
@@ -1816,7 +1831,7 @@ function WhiteboardCanvas() {
     clearPieTimers(); setPieMenu({ x, y, activeIndex: -1, triggeredBy, closing: false, key: Date.now() });
   }, [clearPieTimers]);
   const selectToolFromPie = useCallback((id) => {
-    laserHoverTrailRef.current = []; if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; }
+    laserHoverTrailRef.current = []; if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; laserLastActivityRef.current = performance.now(); }
     if (id === 'calculator') { handleSpawnCalculator(); closePieMenuClockwise(); return; }
     if (id === 'arrow') activateShapeTool('arrow', { oneShot: false, toastLabel: 'Arrow Tool' });
     else if (id === 'resistor') activateShapeTool('resistor', { oneShot: false, toastLabel: 'Resistor Tool' });
@@ -2639,7 +2654,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       const hasL = laserStrokesRef.current.length > 0 || activeLaserRef.current !== null;
       const hasLH = laserHoverTrailRef.current.length > 0;
       const curTool = stateRef.current.tool;
-      const ghostOn = ((stateRef.current.ghostStylusEnabled && (curTool === 'draw' || curTool === 'pencil')) || (stateRef.current.laserGhostEnabled && curTool === 'laser')) && ghostStylusPosRef.current.visible;
+      const ghostOn = stateRef.current.ghostStylusEnabled && (curTool === 'draw' || curTool === 'pencil' || curTool === 'laser') && ghostStylusPosRef.current.visible;
       const docVisible = typeof document === 'undefined' || !document.hidden;
       const hasVisibleLive3D = docVisible && strokesRef.current.some((s) => isModelLivePlaying(s) && s.id !== stateRef.current.editingModelId && boxesIntersect(s.bounds || computeBounds(s), vb));
       const dueForLive3D = hasVisibleLive3D && now - lastLive3DFrame >= 32;
@@ -2731,16 +2746,16 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       }
 
       if (hasL) {
-        // Post-draw fade per laser stroke (0s - 4s)
+        // Keep ALL drawn laser strokes visible while actively drawing; fade together after user stops drawing
+        const idle = activeLaserRef.current ? 0 : now - laserLastActivityRef.current;
         const surviving = [];
         for (const ls of laserStrokesRef.current) {
           const maxFade = ls.postFade ?? 1800;
-          if (maxFade <= 0) continue;
-          const elapsed = now - (ls.finishedAt || now);
-          if (elapsed > maxFade) continue;
+          if (maxFade <= 0 && !activeLaserRef.current) continue;
+          if (activeLaserRef.current === null && idle > maxFade) continue;
           surviving.push(ls);
           const hold = maxFade * 0.65, fadeWin = Math.max(1, maxFade - hold);
-          const a = elapsed <= hold ? 1 : Math.max(0, 1 - (elapsed - hold) / fadeWin);
+          const a = idle <= hold ? 1 : Math.max(0, 1 - (idle - hold) / fadeWin);
           drawLaserStrokeVisual(ls, a, cam.zoom);
         }
         laserStrokesRef.current = surviving;
@@ -2803,9 +2818,12 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
 
       if (ghostOn) {
         const gs = ghostStylusPosRef.current, target = lastPointerPosRef.current;
-        gs.x += (target.x - gs.x) * 0.42;
-        gs.y += (target.y - gs.y) * 0.42;
-        const wiggle = gs.active ? Math.sin(now * 0.018) * 0.075 : 0;
+        gs.x += (target.x - gs.x) * 0.45;
+        gs.y += (target.y - gs.y) * 0.45;
+        if (now - (gs.lastTime || 0) > 45) gs.speed *= 0.84;
+        // Wiggle scales gently with actual movement speed (0 when still)
+        const speedFactor = Math.min(1, gs.speed * 0.42);
+        const wiggle = speedFactor > 0.03 ? Math.sin(now * 0.017) * (gs.active ? 0.068 : 0.032) * speedFactor : 0;
         const targetAngle = (75 * Math.PI) / 180 + wiggle;
         gs.angle += (targetAngle - gs.angle) * 0.35;
         const gKind = curTool === 'pencil' ? 'pencil' : curTool === 'laser' ? 'laser' : 'draw';
@@ -2826,7 +2844,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       const curLaser = activeLaserRef.current;
       if (curLaser && !curLaser.snapped) {
         const res = recognizeHeldShape(curLaser.points);
-        if (res) { curLaser.points = res.points; curLaser.closed = Boolean(res.closed); curLaser.snapped = true; needsRenderRef.current = true; showToast(`Laser Snapped: ${res.label}`); }
+        if (res) { curLaser.points = res.points; curLaser.closed = Boolean(res.closed); curLaser.snapped = true; laserLastActivityRef.current = performance.now(); needsRenderRef.current = true; showToast(`Laser Snapped: ${res.label}`); }
         return;
       }
       const cur = activeStrokeRef.current; if (!cur || (cur.type !== 'draw' && cur.type !== 'pencil') || cur.snapped) return;
@@ -2887,7 +2905,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       rightMouseEraserRef.current = true; erasedThisDragRef.current = false; preEraseSnapshotRef.current = strokesRef.current;
       eraserTrailRef.current.push({ x: e.clientX, y: e.clientY, t: performance.now() });
       const wpR = screenToWorld(e.clientX, e.clientY), thR = 12 / cameraRef.current.zoom;
-      const remR = strokesRef.current.filter((s) => !(isErasableItem(s) && isPointNearStroke(wpR.x, wpR.y, s, thR)));
+      const remR = eraseStrokesAtPoint(strokesRef.current, wpR.x, wpR.y, thR);
       if (remR.length !== strokesRef.current.length) {
         erasedThisDragRef.current = true; strokesRef.current = remR;
         if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = remR;
@@ -3020,7 +3038,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
 
     if (curTool === 'eraser') {
       erasedThisDragRef.current = false; preEraseSnapshotRef.current = strokesRef.current; eraserTrailRef.current.push({ x: e.clientX, y: e.clientY, t: performance.now() });
-      const rem = strokesRef.current.filter((s) => !(isErasableItem(s) && isPointNearStroke(wp.x, wp.y, s, 12 / cam.zoom)));
+      const rem = eraseStrokesAtPoint(strokesRef.current, wp.x, wp.y, 12 / cam.zoom);
       if (rem.length !== strokesRef.current.length) {
         erasedThisDragRef.current = true; strokesRef.current = rem;
         if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = rem;
@@ -3030,9 +3048,10 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
     }
     if (curTool === 'laser') {
       laserHoverTrailRef.current = [];
+      laserLastActivityRef.current = performance.now();
       const lStyle = stateRef.current.laserType || 'neon';
       const lCfg = stateRef.current.laserConfigs?.[lStyle] || DEFAULT_LASER_CONFIGS.neon;
-      if (stateRef.current.laserGhostEnabled) ghostStylusPosRef.current.active = true;
+      if (stateRef.current.ghostStylusEnabled) ghostStylusPosRef.current.active = true;
       activeLaserRef.current = {
         id: makeId(),
         colorId: stateRef.current.toolColors.laser,
@@ -3114,7 +3133,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       for (const ev of evs) {
         eraserTrailRef.current.push({ x: ev.clientX, y: ev.clientY, t: now });
         const p = screenToWorld(ev.clientX, ev.clientY);
-        const rem = strokesRef.current.filter((s) => !(isErasableItem(s) && isPointNearStroke(p.x, p.y, s, th)));
+        const rem = eraseStrokesAtPoint(strokesRef.current, p.x, p.y, th);
         if (rem.length !== strokesRef.current.length) {
           erasedThisDragRef.current = true; strokesRef.current = rem;
           if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = rem;
@@ -3207,7 +3226,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
       for (const ev of evs) {
         eraserTrailRef.current.push({ x: ev.clientX, y: ev.clientY, t: now });
         const p = screenToWorld(ev.clientX, ev.clientY);
-        const rem = strokesRef.current.filter((s) => !(isErasableItem(s) && isPointNearStroke(p.x, p.y, s, th)));
+        const rem = eraseStrokesAtPoint(strokesRef.current, p.x, p.y, th);
         if (rem.length !== strokesRef.current.length) {
           erasedThisDragRef.current = true; strokesRef.current = rem;
           if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = rem;
@@ -3219,6 +3238,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
 
     if (activeLaserRef.current) {
       const curL = activeLaserRef.current;
+      laserLastActivityRef.current = performance.now();
       if (e.shiftKey && curL.startPt) {
         clearHoldTimer();
         const st = curL.startPt, rawL = Math.hypot(wp.x - st.x, wp.y - st.y), sn = Math.PI / 12, a = Math.round(Math.atan2(wp.y - st.y, wp.x - st.x) / sn) * sn;
@@ -3362,10 +3382,8 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
     }
     if (activeLaserRef.current) {
       const doneLaser = activeLaserRef.current; activeLaserRef.current = null;
-      if ((doneLaser.postFade ?? 1800) > 0) {
-        doneLaser.finishedAt = performance.now();
-        laserStrokesRef.current.push(doneLaser);
-      }
+      laserLastActivityRef.current = performance.now();
+      if ((doneLaser.postFade ?? 1800) > 0) laserStrokesRef.current.push(doneLaser);
       needsRenderRef.current = true; return;
     }
     if (activeStrokeRef.current) {
@@ -3478,7 +3496,8 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
         e.preventDefault(); ctrlTempEraserRef.current = false;
         if (activeLaserRef.current) {
           const doneL = activeLaserRef.current; activeLaserRef.current = null;
-          if ((doneL.postFade ?? 1800) > 0) { doneL.finishedAt = performance.now(); laserStrokesRef.current.push(doneL); }
+          laserLastActivityRef.current = performance.now();
+          if ((doneL.postFade ?? 1800) > 0) laserStrokesRef.current.push(doneL);
         }
         laserHoverTrailRef.current = []; setTool((p) => (p === 'draw' ? 'laser' : 'draw')); needsRenderRef.current = true; return;
       }
@@ -3596,7 +3615,8 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
         }
         if (activeLaserRef.current) {
           const doneL = activeLaserRef.current; activeLaserRef.current = null;
-          if ((doneL.postFade ?? 1800) > 0) { doneL.finishedAt = performance.now(); laserStrokesRef.current.push(doneL); }
+          laserLastActivityRef.current = performance.now();
+          if ((doneL.postFade ?? 1800) > 0) laserStrokesRef.current.push(doneL);
         }
 
         if (key === 'v') setTool('select');
@@ -3673,6 +3693,10 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
 
   const uiDropShadow = isDark ? 'drop-shadow(0 2px 3px rgba(0,0,0,0.98)) drop-shadow(0 6px 14px rgba(0,0,0,0.92)) drop-shadow(0 0 8px rgba(0,0,0,0.85))' : 'drop-shadow(0 2px 3px rgba(15,23,42,0.45)) drop-shadow(0 6px 14px rgba(15,23,42,0.32)) drop-shadow(0 0 5px rgba(255,255,255,0.9))';
   const laserCursorUrl = `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='9' fill='none' stroke='${activeLaserHex}' stroke-width='1.8' stroke-dasharray='3 2'/><circle cx='14' cy='14' r='3.5' fill='${activeLaserHex}'/><circle cx='14' cy='14' r='1.3' fill='#ffffff'/></svg>`)}") 14 14, crosshair`;
+
+  // Hide crosshair when Ghost Stylus Shadow is ON for pen, pencil, or laser
+  const hideCursorForGhost = !isHidingTransformUI && !isSpacePressed && ghostStylusEnabled && (tool === 'draw' || tool === 'pencil' || tool === 'laser');
+  const canvasStyle = hideCursorForGhost ? { cursor: 'none' } : (!isHidingTransformUI && !isSpacePressed && tool === 'laser' ? { cursor: laserCursorUrl } : undefined);
 
   const getHamburgerPanelStyle = () => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280, vh = typeof window !== 'undefined' ? window.innerHeight : 800, panelW = 242, panelH = Math.min(vh - 24, 520);
@@ -3778,7 +3802,7 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
         }}
         onWheel={handleWheel} onContextMenu={(e) => e.preventDefault()}
         className={`block w-full h-full touch-none ${getCursorClass()}`}
-        style={!isHidingTransformUI && !isSpacePressed && tool === 'laser' ? { cursor: laserCursorUrl } : undefined}
+        style={canvasStyle}
       />
 
       {showClock && clockText && (
@@ -4068,8 +4092,6 @@ const readImageFileMeta = useCallback((file) => new Promise((resolve) => {
           onChangeLaserType={setLaserType}
           laserConfigs={laserConfigs}
           onChangeLaserConfig={(tKey, patch) => setLaserConfigs((prev) => ({ ...prev, [tKey]: { ...(prev[tKey] || DEFAULT_LASER_CONFIGS[tKey]), ...patch } }))}
-          laserGhostEnabled={laserGhostEnabled}
-          onToggleLaserGhost={() => setLaserGhostEnabled((p) => !p)}
           onResetDefaults={handleResetToolDefaults}
           onClose={() => setToolSettingsOpen(null)}
         />
