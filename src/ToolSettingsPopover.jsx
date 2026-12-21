@@ -23,8 +23,6 @@ export default function ToolSettingsPopover({
   onChangeLaserType,
   laserConfigs,
   onChangeLaserConfig,
-  laserGhostEnabled,
-  onToggleLaserGhost,
   onResetDefaults,
   onClose,
 }) {
@@ -47,7 +45,6 @@ export default function ToolSettingsPopover({
   const cx = (a.left + a.right) * 0.5;
   const cy = (a.top + a.bottom) * 0.5;
 
-  // Pop directly at cursor coordinates (clamped cleanly inside viewport)
   let panelStyle;
   if (dockPosition === 'bottom') {
     panelStyle = {
@@ -206,9 +203,9 @@ export default function ToolSettingsPopover({
             </div>
 
             <div className="space-y-0.5">
-              <div className="flex justify-between text-[10px] opacity-75"><span>Trail Length (Moving)</span><span>{(curLaserCfg.trailLength / 1000).toFixed(1)}s</span></div>
+              <div className="flex justify-between text-[10px] opacity-75"><span>Trail Length (Moving)</span><span>{(curLaserCfg.trailLength / 1000).toFixed(2)}s</span></div>
               <input
-                type="range" min={0} max={30000} step={200} value={curLaserCfg.trailLength}
+                type="range" min={0} max={4000} step={50} value={curLaserCfg.trailLength}
                 onChange={(e) => onChangeLaserConfig(laserType, { trailLength: parseInt(e.target.value, 10) })}
                 className="w-full h-1.5 accent-rose-400 cursor-pointer"
               />
@@ -225,15 +222,15 @@ export default function ToolSettingsPopover({
 
             <button
               type="button"
-              onClick={onToggleLaserGhost}
+              onClick={onToggleGhostStylus}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                laserGhostEnabled
+                ghostStylusEnabled
                   ? 'border-sky-400/60 bg-sky-500/15 text-sky-400'
                   : isDark ? 'border-white/12 bg-white/5 text-white/75' : 'border-slate-900/12 bg-slate-100 text-slate-700'
               }`}
             >
-              <span>Ghost Stylus (Both Lasers)</span>
-              <span className="font-bold">{laserGhostEnabled ? 'ON' : 'OFF'}</span>
+              <span>Ghost Stylus Shadow</span>
+              <span className="font-bold">{ghostStylusEnabled ? 'ON' : 'OFF'}</span>
             </button>
           </>
         )}
