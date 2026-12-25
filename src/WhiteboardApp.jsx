@@ -599,6 +599,7 @@ function WhiteboardCanvas() {
     if (autoFit) handleZoomFit(); else { syncFlags(); needsRenderRef.current = true; }
     showToast(`Opened: ${currentBoardNameRef.current}`);
   }, [ensureImageLoaded, handleZoomFit, markDirty, showToast, syncFlags, syncPagesUI]);
+
   useEffect(() => {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || '{}');
@@ -614,10 +615,7 @@ function WhiteboardCanvas() {
       if (typeof p.penTrailLength === 'number') setPenTrailLength(p.penTrailLength);
       if (p.laserType === 'neon' || p.laserType === 'pen') setLaserType(p.laserType);
       if (p.laserConfigs && typeof p.laserConfigs === 'object') {
-        setLaserConfigs({
-          neon: { ...DEFAULT_LASER_CONFIGS.neon, ...(p.laserConfigs.neon || {}) },
-          pen: { ...DEFAULT_LASER_CONFIGS.pen, ...(p.laserConfigs.pen || {}) },
-        });
+        setLaserConfigs({ neon: { ...DEFAULT_LASER_CONFIGS.neon, ...(p.laserConfigs.neon || {}) }, pen: { ...DEFAULT_LASER_CONFIGS.pen, ...(p.laserConfigs.pen || {}) } });
       }
       if (p.customSwatchOverrides && typeof p.customSwatchOverrides === 'object') {
         setCustomSwatchOverrides({ dark: p.customSwatchOverrides.dark || {}, light: p.customSwatchOverrides.light || {} });
@@ -778,7 +776,6 @@ function WhiteboardCanvas() {
     commitStrokes([...strokes, item]);
     showToast(`Added "${valueText}" to canvas`);
   }, [commitStrokes, screenToWorld, showToast]);
-
   const handleResetToolDefaults = useCallback((targetKey) => {
     if (targetKey === 'draw') { setStrokeSize(4); setGhostStylusEnabled(false); setPenTrailEnabled(true); setPenTrailThickness(1.0); setPenTrailLength(480); showToast('Pen reset to default'); }
     else if (targetKey === 'pencil') { setStrokeSize(4); setGhostStylusEnabled(false); showToast('Pencil reset to default'); }
