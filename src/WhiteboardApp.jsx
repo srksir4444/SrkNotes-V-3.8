@@ -599,7 +599,7 @@ function WhiteboardCanvas() {
     if (autoFit) handleZoomFit(); else { syncFlags(); needsRenderRef.current = true; }
     showToast(`Opened: ${currentBoardNameRef.current}`);
   }, [ensureImageLoaded, handleZoomFit, markDirty, showToast, syncFlags, syncPagesUI]);
-useEffect(() => {
+  useEffect(() => {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || '{}');
       if (p.theme && CANVAS_THEMES[p.theme]) setTheme(p.theme);
@@ -620,35 +620,20 @@ useEffect(() => {
         });
       }
       if (p.customSwatchOverrides && typeof p.customSwatchOverrides === 'object') {
-        setCustomSwatchOverrides({
-          dark: p.customSwatchOverrides.dark || {},
-          light: p.customSwatchOverrides.light || {},
-        });
+        setCustomSwatchOverrides({ dark: p.customSwatchOverrides.dark || {}, light: p.customSwatchOverrides.light || {} });
       }
     } catch {}
-    refreshRecentFiles();
-    syncFlags();
-    needsRenderRef.current = true;
+    refreshRecentFiles(); syncFlags(); needsRenderRef.current = true;
 
     const openDirect = async (rawPayload) => {
       if (!rawPayload) return;
-      const tauri = getTauriApi();
-      const inv = tauri?.core?.invoke || tauri?.tauri?.invoke;
-      let fp = typeof rawPayload === 'string'
-        ? normalizeLaunchPath(rawPayload)
-        : normalizeLaunchPath(rawPayload?.path || '');
-      let textContent = typeof rawPayload === 'object' && typeof rawPayload?.content === 'string'
-        ? rawPayload.content
-        : null;
-      if (!textContent && fp && tauri?.fs?.readTextFile) {
-        try { textContent = await tauri.fs.readTextFile(fp); } catch {}
-      }
+      const tauri = getTauriApi(), inv = tauri?.core?.invoke || tauri?.tauri?.invoke;
+      let fp = typeof rawPayload === 'string' ? normalizeLaunchPath(rawPayload) : normalizeLaunchPath(rawPayload?.path || '');
+      let textContent = typeof rawPayload === 'object' && typeof rawPayload?.content === 'string' ? rawPayload.content : null;
+      if (!textContent && fp && tauri?.fs?.readTextFile) { try { textContent = await tauri.fs.readTextFile(fp); } catch {} }
       if (!textContent && fp && inv) {
         for (const cmd of ['read_opened_file', 'read_file_text', 'get_opened_file_content']) {
-          try {
-            const res = await inv(cmd, { path: fp }).catch(() => null);
-            if (typeof res === 'string' && res.trim().startsWith('{')) { textContent = res; break; }
-          } catch {}
+          try { const res = await inv(cmd, { path: fp }).catch(() => null); if (typeof res === 'string' && res.trim().startsWith('{')) { textContent = res; break; } } catch {}
         }
       }
       if (!textContent) { if (fp) showToast('Could not read opened file'); return; }
@@ -663,71 +648,37 @@ useEffect(() => {
 
     if (typeof window !== 'undefined' && window.launchQueue?.setConsumer) {
       window.launchQueue.setConsumer(async (lp) => {
-        const h = lp?.files?.[0];
-        if (!h) return;
+        const h = lp?.files?.[0]; if (!h) return;
         try {
           const parsed = JSON.parse(await (await h.getFile()).text());
-          fileHandleRef.current = h;
-          tauriFilePathRef.current = null;
-          loadParsedBoard(parsed, h.name, { autoFit: true });
-          await registerRecentFile({ name: h.name, handle: h });
+          fileHandleRef.current = h; tauriFilePathRef.current = null;
+          loadParsedBoard(parsed, h.name, { autoFit: true }); await registerRecentFile({ name: h.name, handle: h });
         } catch {}
       });
     }
 
     let unlistenOpen = null, unlistenSingle = null, unlistenClose = null;
     (async () => {
-      if (window.__LAUNCH_FILE_CONTENT__) {
-        await openDirect({ path: window.__LAUNCH_FILE__ || '', content: window.__LAUNCH_FILE_CONTENT__ });
-        return;
-      }
+      if (window.__LAUNCH_FILE_CONTENT__) { await openDirect({ path: window.__LAUNCH_FILE__ || '', content: window.__LAUNCH_FILE_CONTENT__ }); return; }
       const params = new URLSearchParams(window.location.search);
       const dp = window.__LAUNCH_FILE__ || params.get('file') || params.get('open');
       if (dp) { await openDirect(dp); return; }
-      const tauri = getTauriApi();
-      if (!tauri) return;
-      try {
-        const inv = tauri.core?.invoke || tauri?.tauri?.invoke;
-        const p = inv ? await inv('get_opened_file').catch(() => null) : null;
-        if (p) { await openDirect(p); return; }
-      } catch {}
-      try {
-        if (tauri.cli?.getMatches) {
-          const m = await tauri.cli.getMatches();
-          const p = m?.args?.file?.value || m?.args?.path?.value || m?.args?.[0]?.value;
-          if (typeof p === 'string' && p.trim()) { await openDirect(p); return; }
-        }
-      } catch {}
+      const tauri = getTauriApi(); if (!tauri) return;
+      try { const inv = tauri.core?.invoke || tauri?.tauri?.invoke; const p = inv ? await inv('get_opened_file').catch(() => null) : null; if (p) { await openDirect(p); return; } } catch {}
+      try { if (tauri.cli?.getMatches) { const m = await tauri.cli.getMatches(); const p = m?.args?.file?.value || m?.args?.path?.value || m?.args?.[0]?.value; if (typeof p === 'string' && p.trim()) { await openDirect(p); return; } } } catch {}
       try {
         if (tauri.event?.listen) {
-          unlistenOpen = await tauri.event.listen('open-file', (ev) => {
-            const payload = ev.payload;
-            if (payload) openDirect(typeof payload === 'string' ? payload : payload?.path ? payload : payload?.file);
-          });
-          unlistenSingle = await tauri.event.listen('single-instance', (ev) => {
-            const args = ev.payload?.args || ev.payload;
-            if (Array.isArray(args)) {
-              const found = args.find((a) => typeof a === 'string' && /\.(srknotes|json)["']?$/i.test(a.trim()));
-              if (found) openDirect(found);
-            }
-          });
+          unlistenOpen = await tauri.event.listen('open-file', (ev) => { const payload = ev.payload; if (payload) openDirect(typeof payload === 'string' ? payload : payload?.path ? payload : payload?.file); });
+          unlistenSingle = await tauri.event.listen('single-instance', (ev) => { const args = ev.payload?.args || ev.payload; if (Array.isArray(args)) { const found = args.find((a) => typeof a === 'string' && /\.(srknotes|json)["']?$/i.test(a.trim())); if (found) openDirect(found); } });
         }
       } catch {}
       try {
         const win = tauri.window?.getCurrentWindow?.() || tauri.webviewWindow?.getCurrentWebviewWindow?.() || tauri.window?.appWindow;
-        if (win?.onCloseRequested) {
-          unlistenClose = await win.onCloseRequested((event) => {
-            if (bypassCloseConfirmRef.current) return;
-            if (isDirtyRef.current) { event.preventDefault(); setShowClosePrompt(true); }
-          });
-        }
+        if (win?.onCloseRequested) { unlistenClose = await win.onCloseRequested((event) => { if (bypassCloseConfirmRef.current) return; if (isDirtyRef.current) { event.preventDefault(); setShowClosePrompt(true); } }); }
       } catch {}
     })();
 
-    const onBeforeUnload = (e) => {
-      if (bypassCloseConfirmRef.current) return;
-      if (isDirtyRef.current) { e.preventDefault(); e.returnValue = ''; }
-    };
+    const onBeforeUnload = (e) => { if (bypassCloseConfirmRef.current) return; if (isDirtyRef.current) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
@@ -752,10 +703,8 @@ useEffect(() => {
   }, []);
 
   const performTauriWindowClose = useCallback(async () => {
-    bypassCloseConfirmRef.current = true;
-    setShowClosePrompt(false);
-    const tauri = getTauriApi();
-    const win = tauri?.window?.getCurrentWindow?.() || tauri?.webviewWindow?.getCurrentWebviewWindow?.() || tauri?.window?.appWindow;
+    bypassCloseConfirmRef.current = true; setShowClosePrompt(false);
+    const tauri = getTauriApi(), win = tauri?.window?.getCurrentWindow?.() || tauri?.webviewWindow?.getCurrentWebviewWindow?.() || tauri?.window?.appWindow;
     if (win?.destroy) { try { await win.destroy(); return; } catch {} }
     if (win?.close) { try { await win.close(); return; } catch {} }
     window.close();
@@ -763,93 +712,36 @@ useEffect(() => {
 
   const resetCanvasState = useCallback(() => {
     pruneBackgroundModels(new Set());
-    currentBoardIdRef.current = makeId();
-    currentBoardNameRef.current = 'Untitled';
-    fileHandleRef.current = null;
-    tauriFilePathRef.current = null;
-    const defSec = createDefaultSection();
-    const first = createBlankPage('Page 1', defSec.id);
-    pagesRef.current = [first];
-    activePageIdxRef.current = 0;
-    setSections([defSec]);
-    sectionsRef.current = [defSec];
-    docHistoryRef.current = { past: [], future: [] };
-    strokesRef.current = first.strokes;
-    cameraRef.current = { ...first.camera };
-    selectedIdsRef.current.clear();
-    pivotRef.current = null;
-    isolatedGroupIdRef.current = null;
-    markDirty(false);
-    setSelectedPageIds(new Set());
-    lastClickedPageIdRef.current = null;
-    setPageOverviewOpen(false);
-    setColorWheelOpen(false);
-    setToolSettingsOpen(null);
-    setEditingModel(null);
-    setModelAutoSpin(false);
-    setModelAutoPlayAnim(false);
-    syncPagesUI();
-    syncFlags();
-    needsRenderRef.current = true;
+    currentBoardIdRef.current = makeId(); currentBoardNameRef.current = 'Untitled'; fileHandleRef.current = null; tauriFilePathRef.current = null;
+    const defSec = createDefaultSection(), first = createBlankPage('Page 1', defSec.id);
+    pagesRef.current = [first]; activePageIdxRef.current = 0; setSections([defSec]); sectionsRef.current = [defSec];
+    docHistoryRef.current = { past: [], future: [] }; strokesRef.current = first.strokes; cameraRef.current = { ...first.camera };
+    selectedIdsRef.current.clear(); pivotRef.current = null; isolatedGroupIdRef.current = null; markDirty(false);
+    setSelectedPageIds(new Set()); lastClickedPageIdRef.current = null; setPageOverviewOpen(false); setColorWheelOpen(false); setToolSettingsOpen(null);
+    setEditingModel(null); setModelAutoSpin(false); setModelAutoPlayAnim(false);
+    syncPagesUI(); syncFlags(); needsRenderRef.current = true;
   }, [markDirty, syncFlags, syncPagesUI]);
 
-  const handleCreateNewBoard = useCallback(() => {
-    const wasOn = !showStartModalRef.current;
-    resetCanvasState();
-    setShowStartModal(false);
-    setShowNewBoardPrompt(false);
-    if (wasOn) showToast('New Board');
-  }, [resetCanvasState, showToast]);
-
-  const handleResetToStartScreen = useCallback(() => {
-    resetCanvasState();
-    setShowNewBoardPrompt(false);
-    refreshRecentFiles();
-    setStartSearch('');
-    setShowStartModal(true);
-  }, [refreshRecentFiles, resetCanvasState]);
-
-  const handleRequestNewBoard = useCallback(() => {
-    syncActivePageFromRefs();
-    if (pagesRef.current.some((p) => p.strokes.length > 0) || isDirtyRef.current) setShowNewBoardPrompt(true);
-    else handleResetToStartScreen();
-  }, [handleResetToStartScreen, syncActivePageFromRefs]);
+  const handleCreateNewBoard = useCallback(() => { const wasOn = !showStartModalRef.current; resetCanvasState(); setShowStartModal(false); setShowNewBoardPrompt(false); if (wasOn) showToast('New Board'); }, [resetCanvasState, showToast]);
+  const handleResetToStartScreen = useCallback(() => { resetCanvasState(); setShowNewBoardPrompt(false); refreshRecentFiles(); setStartSearch(''); setShowStartModal(true); }, [refreshRecentFiles, resetCanvasState]);
+  const handleRequestNewBoard = useCallback(() => { syncActivePageFromRefs(); if (pagesRef.current.some((p) => p.strokes.length > 0) || isDirtyRef.current) setShowNewBoardPrompt(true); else handleResetToStartScreen(); }, [handleResetToStartScreen, syncActivePageFromRefs]);
 
   const handleOpenRecentBoard = useCallback(async (entry) => {
-    if (!entry) return;
-    const tauri = getTauriApi();
+    if (!entry) return; const tauri = getTauriApi();
     if (entry.filePath && tauri?.fs?.readTextFile) {
       try {
-        if (tauri.fs.exists && !(await tauri.fs.exists(entry.filePath))) {
-          await removeRecentFile(entry.id); showToast('File deleted from drive'); return;
-        }
-        const parsed = JSON.parse(await tauri.fs.readTextFile(entry.filePath));
-        tauriFilePathRef.current = entry.filePath;
-        fileHandleRef.current = null;
-        const name = getFileNameFromPath(entry.filePath);
-        loadParsedBoard(parsed, name);
-        await registerRecentFile({ name, filePath: entry.filePath });
-        return;
-      } catch {
-        await removeRecentFile(entry.id); showToast('File no longer exists'); return;
-      }
+        if (tauri.fs.exists && !(await tauri.fs.exists(entry.filePath))) { await removeRecentFile(entry.id); showToast('File deleted from drive'); return; }
+        const parsed = JSON.parse(await tauri.fs.readTextFile(entry.filePath)); tauriFilePathRef.current = entry.filePath; fileHandleRef.current = null;
+        const name = getFileNameFromPath(entry.filePath); loadParsedBoard(parsed, name); await registerRecentFile({ name, filePath: entry.filePath }); return;
+      } catch { await removeRecentFile(entry.id); showToast('File no longer exists'); return; }
     }
     if (entry.hasHandle) {
       try {
-        const handle = await idbGetHandle(entry.id);
-        if (!handle) { await removeRecentFile(entry.id); showToast('File reference expired'); return; }
-        if (handle.queryPermission && handle.requestPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
-          showToast('Permission denied'); return;
-        }
-        const parsed = JSON.parse(await (await handle.getFile()).text());
-        fileHandleRef.current = handle;
-        tauriFilePathRef.current = null;
-        loadParsedBoard(parsed, handle.name);
-        await registerRecentFile({ name: handle.name, handle });
-        return;
-      } catch {
-        await removeRecentFile(entry.id); showToast('File deleted or moved'); return;
-      }
+        const handle = await idbGetHandle(entry.id); if (!handle) { await removeRecentFile(entry.id); showToast('File reference expired'); return; }
+        if (handle.queryPermission && handle.requestPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') { showToast('Permission denied'); return; }
+        const parsed = JSON.parse(await (await handle.getFile()).text()); fileHandleRef.current = handle; tauriFilePathRef.current = null;
+        loadParsedBoard(parsed, handle.name); await registerRecentFile({ name: handle.name, handle }); return;
+      } catch { await removeRecentFile(entry.id); showToast('File deleted or moved'); return; }
     }
     await removeRecentFile(entry.id); showToast('File not found');
   }, [loadParsedBoard, registerRecentFile, removeRecentFile, showToast]);
@@ -858,14 +750,12 @@ useEffect(() => {
   const screenToWorld = useCallback((sx, sy) => ({ x: (sx - cameraRef.current.x) / cameraRef.current.zoom, y: (sy - cameraRef.current.y) / cameraRef.current.zoom }), []);
 
   const handleSpawnCalculator = useCallback(() => {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280, vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     setCalculators((prev) => {
       const idx = prev.length, w = 312, h = 460;
       const baseX = Math.max(12, Math.min(vw - w - 12, vw - w - 24 - idx * 28));
       const baseY = Math.max(56, Math.min(vh - h - 12, vh - h - 24 - idx * 28));
-      const id = `calc_${makeId()}`;
-      setActiveCalcId(id);
+      const id = `calc_${makeId()}`; setActiveCalcId(id);
       return [...prev, { id, x: baseX, y: baseY, w, h }];
     });
   }, []);
@@ -876,20 +766,19 @@ useEffect(() => {
     const strokes = strokesRef.current;
     let x, y;
     if (strokes.length > 0) {
-      const last = strokes[strokes.length - 1];
-      const b = last.bounds || computeBounds(last);
+      const last = strokes[strokes.length - 1], b = last.bounds || computeBounds(last);
       x = b.maxX + 10 / cameraRef.current.zoom;
       y = (b.minY + b.maxY) * 0.5 - fs * 0.64;
     } else {
       const c = screenToWorld(window.innerWidth * 0.5, window.innerHeight * 0.5);
-      x = c.x;
-      y = c.y - fs * 0.64;
+      x = c.x; y = c.y - fs * 0.64;
     }
     const item = { id: makeId(), type: 'text', text: String(valueText), x, y, fontSize: fs, colorId: col, rotation: 0 };
     item.bounds = computeBounds(item);
     commitStrokes([...strokes, item]);
     showToast(`Added "${valueText}" to canvas`);
   }, [commitStrokes, screenToWorld, showToast]);
+
   const handleResetToolDefaults = useCallback((targetKey) => {
     if (targetKey === 'draw') { setStrokeSize(4); setGhostStylusEnabled(false); setPenTrailEnabled(true); setPenTrailThickness(1.0); setPenTrailLength(480); showToast('Pen reset to default'); }
     else if (targetKey === 'pencil') { setStrokeSize(4); setGhostStylusEnabled(false); showToast('Pencil reset to default'); }
@@ -897,48 +786,31 @@ useEffect(() => {
     else if (targetKey === 'laser:pen') { setLaserConfigs((p) => ({ ...p, pen: { ...DEFAULT_LASER_CONFIGS.pen } })); setGhostStylusEnabled(false); showToast('Pen Laser reset to default'); }
   }, [showToast]);
 
-  const consumeNextShapeColor = useCallback(() => {
-    const c = getNextSnapContrastColor(stateRef.current.toolColors.draw, stateRef.current.theme, snapCycleIdxRef.current);
-    snapCycleIdxRef.current = (snapCycleIdxRef.current + 1) % 3;
-    return c;
-  }, []);
-  const consumeRandomHighContrastColor = useCallback(() => {
-    const h = getRandomContrastingColor(stateRef.current.theme, lastRandomAccentHexRef.current);
-    lastRandomAccentHexRef.current = h;
-    return h;
-  }, []);
+  const consumeNextShapeColor = useCallback(() => { const c = getNextSnapContrastColor(stateRef.current.toolColors.draw, stateRef.current.theme, snapCycleIdxRef.current); snapCycleIdxRef.current = (snapCycleIdxRef.current + 1) % 3; return c; }, []);
+  const consumeRandomHighContrastColor = useCallback(() => { const h = getRandomContrastingColor(stateRef.current.theme, lastRandomAccentHexRef.current); lastRandomAccentHexRef.current = h; return h; }, []);
 
   const activateShapeTool = useCallback((shapeTool, { oneShot = false, toastLabel = null } = {}) => {
     if (editingModelRef.current) { modelViewerCommitRef.current?.(); selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; }
     polygonDraftRef.current = null; isolatedGroupIdRef.current = null; setOutlineMenuOpen(false);
     if (oneShot && !['rect', 'circle', ...PROCEDURAL_3D_TOOLS].includes(stateRef.current.tool)) prevToolBeforeOneShotRef.current = stateRef.current.tool;
     const c = getContrastingShapeColor(stateRef.current.toolColors.draw, stateRef.current.toolColors.shape);
-    setToolColors((prev) => (prev.shape === c ? prev : { ...prev, shape: c }));
-    setTool(shapeTool);
-    if (toastLabel) showToast(toastLabel);
+    setToolColors((prev) => (prev.shape === c ? prev : { ...prev, shape: c })); setTool(shapeTool); if (toastLabel) showToast(toastLabel);
   }, [showToast]);
 
-  const clearPieTimers = useCallback(() => {
-    if (pieSelectTimerRef.current) { clearTimeout(pieSelectTimerRef.current); pieSelectTimerRef.current = null; }
-    if (pieCloseTimerRef.current) { clearTimeout(pieCloseTimerRef.current); pieCloseTimerRef.current = null; }
-    piePendingIdxRef.current = -1;
-  }, []);
+  const clearPieTimers = useCallback(() => { if (pieSelectTimerRef.current) { clearTimeout(pieSelectTimerRef.current); pieSelectTimerRef.current = null; } if (pieCloseTimerRef.current) { clearTimeout(pieCloseTimerRef.current); pieCloseTimerRef.current = null; } piePendingIdxRef.current = -1; }, []);
   const closePieMenuClockwise = useCallback(() => {
     if (pieSelectTimerRef.current) { clearTimeout(pieSelectTimerRef.current); pieSelectTimerRef.current = null; }
-    piePendingIdxRef.current = -1;
-    if (!pieMenuRef.current || pieMenuRef.current.closing) return;
+    piePendingIdxRef.current = -1; if (!pieMenuRef.current || pieMenuRef.current.closing) return;
     setPieMenu((prev) => (prev ? { ...prev, closing: true } : null));
     if (pieCloseTimerRef.current) clearTimeout(pieCloseTimerRef.current);
     pieCloseTimerRef.current = setTimeout(() => { pieCloseTimerRef.current = null; setPieMenu(null); }, 540);
   }, []);
   const openPieMenuAt = useCallback((x, y, triggeredBy) => {
     if (editingModelRef.current) { modelViewerCommitRef.current?.(); selectedIdsRef.current.clear(); setSelectedModelId(null); pivotRef.current = null; }
-    clearPieTimers();
-    setPieMenu({ x, y, activeIndex: -1, triggeredBy, closing: false, key: Date.now() });
+    clearPieTimers(); setPieMenu({ x, y, activeIndex: -1, triggeredBy, closing: false, key: Date.now() });
   }, [clearPieTimers]);
   const selectToolFromPie = useCallback((id) => {
-    laserHoverTrailRef.current = [];
-    if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; laserLastActivityRef.current = performance.now(); }
+    laserHoverTrailRef.current = []; if (activeLaserRef.current) { laserStrokesRef.current.push(activeLaserRef.current); activeLaserRef.current = null; laserLastActivityRef.current = performance.now(); }
     if (id === 'calculator') { handleSpawnCalculator(); closePieMenuClockwise(); return; }
     if (id === 'arrow') activateShapeTool('arrow', { oneShot: false, toastLabel: 'Arrow Tool' });
     else if (id === 'resistor') activateShapeTool('resistor', { oneShot: false, toastLabel: 'Resistor Tool' });
@@ -950,20 +822,13 @@ useEffect(() => {
     else if (id === 'cube-simple') activateShapeTool('cube-simple', { oneShot: true, toastLabel: '3D Cube' });
     else if (id === 'cylinder') activateShapeTool('cylinder', { oneShot: true, toastLabel: '3D Cylinder' });
     else selectToolCleanly(id);
-    needsRenderRef.current = true;
-    closePieMenuClockwise();
+    needsRenderRef.current = true; closePieMenuClockwise();
   }, [activateShapeTool, closePieMenuClockwise, handleSpawnCalculator, selectToolCleanly]);
   useEffect(() => () => clearPieTimers(), [clearPieTimers]);
 
-  const clearHamburgerTimers = useCallback(() => {
-    if (hamburgerOpenTimerRef.current) { clearTimeout(hamburgerOpenTimerRef.current); hamburgerOpenTimerRef.current = null; }
-    if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; }
-  }, []);
+  const clearHamburgerTimers = useCallback(() => { if (hamburgerOpenTimerRef.current) { clearTimeout(hamburgerOpenTimerRef.current); hamburgerOpenTimerRef.current = null; } if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; } }, []);
   const isUserActivelyDrawing = useCallback(() => Boolean(activeStrokeRef.current || activeLaserRef.current || isPanningRef.current || transformStateRef.current || insertSpaceRef.current || lassoRef.current || marqueeRectRef.current || preEraseSnapshotRef.current !== null || editingTextRef.current || polygonDraftRef.current), []);
-  const openHamburgerAtButton = useCallback(() => {
-    if (hamburgerBtnRef.current) { const r = hamburgerBtnRef.current.getBoundingClientRect(); setHamburgerAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }); }
-    setHamburgerOpen(true);
-  }, []);
+  const openHamburgerAtButton = useCallback(() => { if (hamburgerBtnRef.current) { const r = hamburgerBtnRef.current.getBoundingClientRect(); setHamburgerAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }); } setHamburgerOpen(true); }, []);
   const handleHamburgerButtonEnter = useCallback((e) => {
     if (hamburgerCloseTimerRef.current) { clearTimeout(hamburgerCloseTimerRef.current); hamburgerCloseTimerRef.current = null; }
     if (hamburgerOpen || e.buttons !== 0 || isUserActivelyDrawing()) return;
@@ -994,15 +859,12 @@ useEffect(() => {
     const updated = strokesRef.current.map((s) => {
       if (s.id !== modelId || s.type !== 'model3d') return s;
       const cap = captureBackgroundModelState(s, getAdaptiveColor(s.colorId, curTheme));
-      const nextOrbit = { ...(cap?.orbitState || s.orbitState || {}) };
-      const nextAnim = s.animState ? { ...(cap?.animState || s.animState) } : undefined;
+      const nextOrbit = { ...(cap?.orbitState || s.orbitState || {}) }, nextAnim = s.animState ? { ...(cap?.animState || s.animState) } : undefined;
       if (field === 'spin') nextOrbit.spinning = false;
       if (field === 'anim' && nextAnim) nextAnim.playing = false;
       if (Boolean(nextOrbit.spinning) || Boolean(nextAnim?.hasAnimations && nextAnim?.playing)) syncBackgroundModelState(s.id, nextOrbit, nextAnim);
       else disposeBackgroundModel(s.id);
-      const next = { ...s, src: cap?.src || s.src, orbitState: nextOrbit, animState: nextAnim };
-      ensureImageLoaded(next);
-      return next;
+      const next = { ...s, src: cap?.src || s.src, orbitState: nextOrbit, animState: nextAnim }; ensureImageLoaded(next); return next;
     });
     commitStrokes(updated); bumpModelOverlay(); needsRenderRef.current = true;
   }, [bumpModelOverlay, commitStrokes, ensureImageLoaded]);
@@ -1012,8 +874,7 @@ useEffect(() => {
     const hex = getAdaptiveColor(colorIdToUse, stateRef.current.theme);
     (async () => {
       for (const id of idsToRefresh) {
-        const target = strokesRef.current.find((s) => s.id === id && s.type === 'model3d' && s.format === 'glb');
-        if (!target) continue;
+        const target = strokesRef.current.find((s) => s.id === id && s.type === 'model3d' && s.format === 'glb'); if (!target) continue;
         try {
           const live = getBackgroundModelLiveState(target);
           const { dataUrl } = await renderModelToSnapshot(target, hex, live?.orbitState || target.orbitState, live?.animState?.time ?? target.animState?.time ?? 0, 512, 512);
@@ -1530,7 +1391,6 @@ useEffect(() => {
     await triggerBrowserDownloadOrShare(new Blob([pdfBytes], { type: 'application/pdf' }), fileName, 'application/pdf');
     showToast(`Exported ${pageImages.length}-page PDF`);
   }, [getExportFileName, getOrderedExportPages, renderExportPageCanvas, revealExportedFile, showToast]);
-
   const pieCount = RADIAL_PIE_ITEMS.length, pieStepDeg = 360 / pieCount;
   const minViewport = typeof window !== 'undefined' ? Math.min(window.innerWidth, window.innerHeight) : 800;
   const pieRadius = Math.max(86, Math.min(126, Math.round(minViewport * 0.15))), pieItemSize = Math.max(32, Math.min(40, Math.round(pieRadius * 0.33)));
@@ -1967,21 +1827,27 @@ useEffect(() => {
       if ((curTool === 'draw' || curTool === 'pencil') && !e.shiftKey) scheduleHoldRecognition(wp); needsRenderRef.current = true;
     }
   }, [clearHamburgerTimers, clearHoldTimer, clearToolHoverTimer, clearWheelHoverTimer, closePieMenuClockwise, commitEditingText, commitPolygonDraft, consumeNextShapeColor, consumeRandomHighContrastColor, openModelEditor, openPieMenuAt, scheduleHoldRecognition, screenToWorld, showToast, snapPolygonPoint, syncSelectedModelUI]);
-
   const handlePointerMove = useCallback((e) => {
     if (e.pointerType === 'pen' && !isAndroidDevice() && !rightMouseEraserRef.current) {
       const bp = (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0;
-      if (bp && !penBarrelDownRef.current && !(pieMenuRef.current && !pieMenuRef.current.closing)) { penBarrelDownRef.current = true; clearHamburgerTimers(); setHamburgerOpen(false); clearHoldTimer(); openPieMenuAt(e.clientX, e.clientY, 'pen-hover'); return; }
-      else if (!bp && penBarrelDownRef.current) penBarrelDownRef.current = false;
+      if (bp && !penBarrelDownRef.current && !(pieMenuRef.current && !pieMenuRef.current.closing)) {
+        penBarrelDownRef.current = true; clearHamburgerTimers(); setHamburgerOpen(false); clearHoldTimer();
+        openPieMenuAt(e.clientX, e.clientY, 'pen-hover'); return;
+      } else if (!bp && penBarrelDownRef.current) penBarrelDownRef.current = false;
     }
     if ((pieMenuRef.current && !pieMenuRef.current.closing) || stateRef.current.isSpacePressed) return;
 
     if (rightMouseEraserRef.current) {
-      const stillActive = isAndroidDevice() ? ((e.buttons & 1) !== 0 || (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0) : (e.buttons & 2) !== 0;
+      const stillActive = isAndroidDevice()
+        ? ((e.buttons & 1) !== 0 || (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0)
+        : (e.buttons & 2) !== 0;
       if (!stillActive) {
         rightMouseEraserRef.current = false;
         if (preEraseSnapshotRef.current !== null) {
-          if (erasedThisDragRef.current) { pushDocHistory({ kind: 'strokes', pageId: pagesRef.current[activePageIdxRef.current]?.id, prevStrokes: preEraseSnapshotRef.current, nextStrokes: strokesRef.current }); markDirty(true); syncFlags(); }
+          if (erasedThisDragRef.current) {
+            pushDocHistory({ kind: 'strokes', pageId: pagesRef.current[activePageIdxRef.current]?.id, prevStrokes: preEraseSnapshotRef.current, nextStrokes: strokesRef.current });
+            markDirty(true); syncFlags();
+          }
           preEraseSnapshotRef.current = null; erasedThisDragRef.current = false;
         }
         return;
@@ -2003,14 +1869,18 @@ useEffect(() => {
       activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointersRef.current.size === 2 && pinchStateRef.current) {
         const pts = Array.from(activePointersRef.current.values()), ps = pinchStateRef.current, cam = cameraRef.current;
-        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), mx = (pts[0].x + pts[1].x) * 0.5, my = (pts[0].y + pts[1].y) * 0.5, tz = Math.max(0.1, Math.min(8, ps.startZoom * (dist / ps.startDist)));
-        cam.x = mx - ((ps.lastMidX - cam.x) / cam.zoom) * tz; cam.y = my - ((ps.lastMidY - cam.y) / cam.zoom) * tz; cam.zoom = tz; ps.lastMidX = mx; ps.lastMidY = my; needsRenderRef.current = true; syncFlags(); return;
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), mx = (pts[0].x + pts[1].x) * 0.5, my = (pts[0].y + pts[1].y) * 0.5;
+        const tz = Math.max(0.1, Math.min(8, ps.startZoom * (dist / ps.startDist)));
+        cam.x = mx - ((ps.lastMidX - cam.x) / cam.zoom) * tz; cam.y = my - ((ps.lastMidY - cam.y) / cam.zoom) * tz;
+        cam.zoom = tz; ps.lastMidX = mx; ps.lastMidY = my; needsRenderRef.current = true; syncFlags(); return;
       }
     }
 
     if (isPanningRef.current) {
       if (e.pointerType === 'mouse' && e.buttons === 0) { isPanningRef.current = false; bumpModelOverlay(); return; }
-      cameraRef.current.x = panStartRef.current.camX + (e.clientX - panStartRef.current.x); cameraRef.current.y = panStartRef.current.camY + (e.clientY - panStartRef.current.y); needsRenderRef.current = true; return;
+      cameraRef.current.x = panStartRef.current.camX + (e.clientX - panStartRef.current.x);
+      cameraRef.current.y = panStartRef.current.camY + (e.clientY - panStartRef.current.y);
+      needsRenderRef.current = true; return;
     }
 
     const wp = screenToWorld(e.clientX, e.clientY);
@@ -2026,7 +1896,8 @@ useEffect(() => {
       const ts = transformStateRef.current;
       if (ts.mode === 'pivot') { pivotRef.current = { x: wp.x, y: wp.y }; needsRenderRef.current = true; return; }
       if (ts.mode === 'rotate' && dragOriginalStrokesRef.current) {
-        let d = Math.atan2(wp.y - ts.pivot.y, wp.x - ts.pivot.x) - ts.startAngle; if (e.shiftKey) d = Math.round(d / ((15 * Math.PI) / 180)) * ((15 * Math.PI) / 180);
+        let d = Math.atan2(wp.y - ts.pivot.y, wp.x - ts.pivot.x) - ts.startAngle;
+        if (e.shiftKey) d = Math.round(d / ((15 * Math.PI) / 180)) * ((15 * Math.PI) / 180);
         const next = dragOriginalStrokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? rotateItem(s, ts.pivot.x, ts.pivot.y, d) : s));
         strokesRef.current = next; if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
         needsRenderRef.current = true; return;
@@ -2040,14 +1911,16 @@ useEffect(() => {
         if (e.shiftKey && h.length === 2) { const u = (Math.abs(sx) + Math.abs(sy)) * 0.5; sx = (sx < 0 ? -1 : 1) * u; sy = (sy < 0 ? -1 : 1) * u; }
         const next = dragOriginalStrokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? scaleItem(s, ax, ay, sx, sy) : s));
         strokesRef.current = next; if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
-        if (ts.origPivot) pivotRef.current = { x: ax + (ts.origPivot.x - ax) * sx, y: ay + (ts.origPivot.y - ay) * sy }; needsRenderRef.current = true; return;
+        if (ts.origPivot) pivotRef.current = { x: ax + (ts.origPivot.x - ax) * sx, y: ay + (ts.origPivot.y - ay) * sy };
+        needsRenderRef.current = true; return;
       }
       if (ts.mode === 'move' && dragOriginalStrokesRef.current) {
         let dx = wp.x - ts.startX, dy = wp.y - ts.startY;
         if (e.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
         const next = dragOriginalStrokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? translateItem(s, dx, dy) : s));
         strokesRef.current = next; if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
-        if (ts.origPivot) pivotRef.current = { x: ts.origPivot.x + dx, y: ts.origPivot.y + dy }; needsRenderRef.current = true; return;
+        if (ts.origPivot) pivotRef.current = { x: ts.origPivot.x + dx, y: ts.origPivot.y + dy };
+        needsRenderRef.current = true; return;
       }
     }
 
@@ -2065,7 +1938,8 @@ useEffect(() => {
       const l = lassoRef.current, last = l.points[l.points.length - 1];
       if (!last || Math.hypot(wp.x - last.x, wp.y - last.y) >= 3.5 / cameraRef.current.zoom) {
         l.points.push({ x: wp.x, y: wp.y });
-        if (wp.x < l.bounds.minX) l.bounds.minX = wp.x; if (wp.y < l.bounds.minY) l.bounds.minY = wp.y; if (wp.x > l.bounds.maxX) l.bounds.maxX = wp.x; if (wp.y > l.bounds.maxY) l.bounds.maxY = wp.y;
+        if (wp.x < l.bounds.minX) l.bounds.minX = wp.x; if (wp.y < l.bounds.minY) l.bounds.minY = wp.y;
+        if (wp.x > l.bounds.maxX) l.bounds.maxX = wp.x; if (wp.y > l.bounds.maxY) l.bounds.maxY = wp.y;
         const tr = 6 / cameraRef.current.zoom, hits = new Set(l.baseSelection);
         for (const s of strokesRef.current) if (!s.locked && !hits.has(s.id) && isItemHitByLasso(s, l.points, l.bounds, tr)) hits.add(s.id);
         selectedIdsRef.current = expandSelectionWithGroups(hits, strokesRef.current);
@@ -2108,7 +1982,10 @@ useEffect(() => {
       const kind = stateRef.current.laserType === 'pen' ? 'laser-pen' : 'laser-neon', now = performance.now(), trail = laserHoverTrailRef.current, last = trail[trail.length - 1];
       if (last && last.kind === kind) {
         const dist = Math.hypot(e.clientX - last.x, e.clientY - last.y);
-        if (dist > 1.5) { const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5))); for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); } }
+        if (dist > 1.5) {
+          const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5)));
+          for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); }
+        }
       } else laserHoverTrailRef.current = [{ x: e.clientX, y: e.clientY, t: now, kind }];
       needsRenderRef.current = true; return;
     }
@@ -2117,7 +1994,10 @@ useEffect(() => {
       const kind = 'draw', now = performance.now(), trail = laserHoverTrailRef.current, last = trail[trail.length - 1];
       if (last && last.kind === kind) {
         const dist = Math.hypot(e.clientX - last.x, e.clientY - last.y);
-        if (dist > 1.5) { const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5))); for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); } }
+        if (dist > 1.5) {
+          const steps = Math.min(40, Math.max(1, Math.ceil(dist / 2.5)));
+          for (let s = 1; s <= steps; s++) { const t = s / steps; trail.push({ x: last.x + (e.clientX - last.x) * t, y: last.y + (e.clientY - last.y) * t, t: last.t + (now - last.t) * t, kind }); }
+        }
       } else laserHoverTrailRef.current = [{ x: e.clientX, y: e.clientY, t: now, kind }];
       needsRenderRef.current = true; return;
     }
@@ -2132,7 +2012,8 @@ useEffect(() => {
       if (cur.shapeMode === 'resistor' && shapeOriginRef.current) {
         let tx = wp.x, ty = wp.y;
         if (e.shiftKey) {
-          const sx = shapeOriginRef.current.x, sy = shapeOriginRef.current.y, rawL = Math.hypot(tx - sx, ty - sy), sn = Math.PI / 12, a = Math.round(Math.atan2(ty - sy, tx - sx) / sn) * sn;
+          const sx = shapeOriginRef.current.x, sy = shapeOriginRef.current.y, rawL = Math.hypot(tx - sx, ty - sy);
+          const sn = Math.PI / 12, a = Math.round(Math.atan2(ty - sy, tx - sx) / sn) * sn;
           tx = sx + Math.cos(a) * rawL; ty = sy + Math.sin(a) * rawL;
         }
         cur.p2 = { x: tx, y: ty }; cur.bounds = computeBounds(cur); needsRenderRef.current = true; return;
@@ -2152,12 +2033,16 @@ useEffect(() => {
       }
       if (cur.snapped) return;
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], pts = cur.points;
-      for (const ev of evs) { const p = screenToWorld(ev.clientX, ev.clientY), last = pts[pts.length - 1]; if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1.1 / cameraRef.current.zoom) pts.push({ x: p.x, y: p.y, p: ev.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.56 }); }
+      for (const ev of evs) {
+        const p = screenToWorld(ev.clientX, ev.clientY), last = pts[pts.length - 1];
+        if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1.1 / cameraRef.current.zoom) pts.push({ x: p.x, y: p.y, p: ev.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.56 });
+      }
       if ((cur.type === 'draw' || cur.type === 'pencil') && holdAnchorRef.current && Math.hypot(wp.x - holdAnchorRef.current.x, wp.y - holdAnchorRef.current.y) > 6 / cameraRef.current.zoom) scheduleHoldRecognition(wp);
       needsRenderRef.current = true;
     }
   }, [bumpModelOverlay, clearHamburgerTimers, clearHoldTimer, markDirty, openPieMenuAt, pushDocHistory, scheduleHoldRecognition, screenToWorld, snapPolygonPoint, syncFlags]);
-  
+
+  const handlePointerUp = useCallback((e) => {
     clearHoldTimer(); ghostStylusPosRef.current.active = false;
     if (rightMouseEraserRef.current) {
       rightMouseEraserRef.current = false;
@@ -2213,9 +2098,13 @@ useEffect(() => {
       const f = activeStrokeRef.current, sm = f.shapeMode; shapeOriginRef.current = null; activeStrokeRef.current = null;
       if (sm) {
         if (PROCEDURAL_3D_TOOLS.includes(sm)) {
-          const w = Math.max(120, f.w > 32 ? f.w : (sm === 'xy-plane' ? 260 : 180) / cameraRef.current.zoom), h = Math.max(120, f.h > 32 ? f.h : (sm === 'xy-plane' ? 200 : 180) / cameraRef.current.zoom);
+          const w = Math.max(120, f.w > 32 ? f.w : (sm === 'xy-plane' ? 260 : 180) / cameraRef.current.zoom);
+          const h = Math.max(120, f.h > 32 ? f.h : (sm === 'xy-plane' ? 200 : 180) / cameraRef.current.zoom);
           const x = f.w > 32 ? f.x : f.x - w * 0.5, y = f.h > 32 ? f.y : f.y - h * 0.5, colId = f.colorId === 'ink' ? 'yellow' : f.colorId;
-          const defOrbit = sm === 'xy-plane' ? { theta: 0, phi: 0.06, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false } : sm === 'cube-simple' ? { theta: -0.56, phi: 1.08, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false } : sm === 'cube-xyz' ? { theta: 0.68, phi: 1.02, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false } : { theta: 0.65, phi: 1.15, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false };
+          const defOrbit = sm === 'xy-plane' ? { theta: 0, phi: 0.06, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false }
+            : sm === 'cube-simple' ? { theta: -0.56, phi: 1.08, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false }
+            : sm === 'cube-xyz' ? { theta: 0.68, phi: 1.02, distance: 6.3, panX: 0, panY: 0, wireframe: false, spinning: false }
+            : { theta: 0.65, phi: 1.15, distance: 6.0, panX: 0, panY: 0, wireframe: false, spinning: false };
           const rw = sm === 'xy-plane' ? Math.max(256, Math.min(768, Math.round(512 * (w / Math.max(1, h))))) : 512;
           const item = { id: makeId(), type: 'model3d', format: 'procedural', proceduralKind: sm, name: sm, colorId: colId, orbitState: defOrbit, src: renderProceduralToSnapshot(sm, getAdaptiveColor(colId, stateRef.current.theme), defOrbit, rw, 512), x, y, w, h, rotation: 0 };
           item.bounds = computeBounds(item); ensureImageLoaded(item); commitStrokes([...strokesRef.current, item]);
@@ -2237,10 +2126,7 @@ useEffect(() => {
       const ae = document.activeElement;
       if (ae instanceof HTMLInputElement || ae instanceof HTMLTextAreaElement) return;
       for (const it of e.clipboardData?.items || []) {
-        if (it.type.startsWith('image/')) {
-          const b = it.getAsFile();
-          if (b) { e.preventDefault(); importImageFile(b); return; }
-        }
+        if (it.type.startsWith('image/')) { const b = it.getAsFile(); if (b) { e.preventDefault(); importImageFile(b); return; } }
       }
       for (const f of e.clipboardData?.files || []) {
         if (f.type?.startsWith('image/')) { e.preventDefault(); importImageFile(f); return; }
@@ -2330,8 +2216,7 @@ useEffect(() => {
       if (pieMenuRef.current && !pieMenuRef.current.closing) { if (e.key === 'Escape') { e.preventDefault(); closePieMenuClockwise(); } return; }
 
       if (e.key === 'Shift' && !e.repeat && e.ctrlKey && !e.metaKey && !e.altKey) {
-        const curT = stateRef.current.tool;
-        const baseT = ctrlTempEraserRef.current ? ctrlPrevToolRef.current : curT;
+        const curT = stateRef.current.tool, baseT = ctrlTempEraserRef.current ? ctrlPrevToolRef.current : curT;
         if (baseT === 'draw' || baseT === 'pencil') {
           if (!ctrlTempEraserRef.current && !ctrlShiftTempLaserRef.current) ctrlPrevToolRef.current = baseT;
           if (ctrlTempEraserRef.current && preEraseSnapshotRef.current !== null && erasedThisDragRef.current) {
@@ -2360,9 +2245,7 @@ useEffect(() => {
         return;
       }
 
-      if (mod && e.shiftKey && key !== 'control' && key !== 'shift' && (ctrlShiftTempLaserRef.current || ctrlTempEraserRef.current)) {
-        restoreFromTempModes();
-      }
+      if (mod && e.shiftKey && key !== 'control' && key !== 'shift' && (ctrlShiftTempLaserRef.current || ctrlTempEraserRef.current)) restoreFromTempModes();
 
       if ((e.key === 'Tab' || e.code === 'Backquote' || e.key === '`') && !mod && !e.altKey) {
         e.preventDefault(); ctrlTempEraserRef.current = false; ctrlShiftTempLaserRef.current = false; finishActiveLaserToStack();
@@ -2614,7 +2497,7 @@ useEffect(() => {
       <input ref={fileInputRef} type="file" accept={androidMode ? '*/*' : '.srknotes,.json'} onChange={handleFallbackOpenFile} className="hidden" />
       <input ref={mediaInputRef} type="file" accept={androidMode ? '*/*' : 'image/*,.pdf,application/pdf,.obj,.glb'} multiple onChange={handleUnifiedMediaChange} className="hidden" />
 
-    {!focusMode && (
+      {!focusMode && (
         <MacDock uiDropShadow={uiDropShadow} position={dockPosition} reserveTopRightClock={showClock && Boolean(clockText) && dockPosition === 'top'} magnifyEnabled={dockMagnifyEnabled}>
           <MacDockItem id="tool-select" onClick={() => selectToolCleanly('select')} active={tool === 'select'} label="Select (Shift=Lasso)" shortcut="V" isDark={isDark} iconColor={isDark ? '#38BDF8' : '#0284C7'}>{Icons.select}</MacDockItem>
           <MacDockItem id="tool-hand" onClick={() => selectToolCleanly('hand')} active={tool === 'hand'} label="Hand Pan" shortcut="H" isDark={isDark} iconColor={isDark ? '#A78BFA' : '#7C3AED'}>{Icons.hand}</MacDockItem>
@@ -2637,22 +2520,16 @@ useEffect(() => {
           })()}
 
           {WHEEL_SWATCHES.map((sw) => {
-            const hex = swatchColors[sw.id];
-            const defForTheme = getThemeSwatchDefaults(theme)[sw.id];
+            const hex = swatchColors[sw.id], defForTheme = getThemeSwatchDefaults(theme)[sw.id];
             const isLegacyMatch = sw.id !== 'custom' && colorId === sw.id && hex.toLowerCase() === defForTheme.toLowerCase();
             const isCustomLegacyMatch = sw.id === 'custom' && colorId === 'red';
-            const act = colorId === hex || isLegacyMatch || isCustomLegacyMatch;
-            const isWheelOpenHere = colorWheelOpen && wheelSlotId === sw.id;
+            const act = colorId === hex || isLegacyMatch || isCustomLegacyMatch, isWheelOpenHere = colorWheelOpen && wheelSlotId === sw.id;
             return (
               <MacDockItem
-                key={sw.id} id={`color-${sw.id}`}
-                buttonRef={(el) => { swatchBtnRefs.current[sw.id] = el; }}
-                onClick={() => handleWheelSwatchClick(sw.id)}
-                onDoubleClick={(e) => handleWheelSwatchDoubleClick(sw.id, e)}
-                onHoverEnter={(e) => handleWheelSwatchEnter(sw.id, e)}
-                onHoverLeave={clearWheelHoverTimer}
-                active={act} suppressTooltip={isWheelOpenHere}
-                label={`${sw.name} (2x / 1s = Wheel)`} shortcut={sw.key}
+                key={sw.id} id={`color-${sw.id}`} buttonRef={(el) => { swatchBtnRefs.current[sw.id] = el; }}
+                onClick={() => handleWheelSwatchClick(sw.id)} onDoubleClick={(e) => handleWheelSwatchDoubleClick(sw.id, e)}
+                onHoverEnter={(e) => handleWheelSwatchEnter(sw.id, e)} onHoverLeave={clearWheelHoverTimer}
+                active={act} suppressTooltip={isWheelOpenHere} label={`${sw.name} (2x / 1s = Wheel)`} shortcut={sw.key}
                 isDark={isDark} iconColor={hex} accentDotColor={hex} baseWidth={22} baseHeight={22}
               >
                 <span className="w-[82%] h-[82%] rounded-full flex items-center justify-center p-[2.2px]" style={{ background: 'conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30)', boxShadow: act ? `0 0 0 1.5px ${isDark ? '#161616' : '#FFFFFF'}, 0 0 8px ${hex}` : 'none' }}>
