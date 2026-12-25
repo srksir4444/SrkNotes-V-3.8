@@ -166,6 +166,8 @@ function SingleCalculatorWindow({
 }) {
   const containerRef = useRef(null);
   const displayScrollRef = useRef(null);
+  const lcdDragRef = useRef(null);
+  const suppressHistoryClickRef = useRef(0);
   const [expr, setExpr] = useState('');
   const [resultText, setResultText] = useState('0');
   const [ans, setAns] = useState(0);
@@ -261,6 +263,12 @@ function SingleCalculatorWindow({
 
   useEffect(() => {
     const onMove = (e) => {
+      const ld = lcdDragRef.current, el = displayScrollRef.current;
+      if (ld && el) {
+        const dy = e.clientY - ld.startY;
+        if (!ld.moved && Math.abs(dy) > 4) ld.moved = true;
+        if (ld.moved) el.scrollTop = ld.startScroll - dy;
+      }
       const d = dragRef.current;
       if (!d) return;
       if (d.mode === 'move') {
@@ -274,6 +282,8 @@ function SingleCalculatorWindow({
       }
     };
     const onUp = () => {
+      if (lcdDragRef.current?.moved) suppressHistoryClickRef.current = performance.now() + 180;
+      lcdDragRef.current = null;
       if (dragRef.current) {
         dragRef.current = null;
         onUpdateRect?.(rect);
@@ -294,6 +304,7 @@ function SingleCalculatorWindow({
       ref={containerRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onWheel={(e) => e.stopPropagation()}
       onPointerDown={(e) => { e.stopPropagation(); onFocus?.(); containerRef.current?.focus({ preventScroll: true }); }}
       style={{
         left: `${rect.x}px`,
@@ -326,7 +337,7 @@ function SingleCalculatorWindow({
           </button>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
-          <button type="button" onClick={handleSendToCanvas} title="Send rounded result (up to 2 decimals) to canvas next to last stroke" className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${isDark ? 'bg-sky-500/25 hover:bg-sky-500/40 text-sky-300' : 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-700'}`}>
+          <button type="button" onClick={handleSendToCanvas} title="Send rounded result (2 dec) in green box to canvas" className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${isDark ? 'bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-300' : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700'}`}>
             ↗ Note
           </button>
           <button type="button" onClick={onAddNew} title="Open Another Calculator" className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer ${isDark ? 'hover:bg-white/15 text-emerald-300' : 'hover:bg-slate-200 text-emerald-700'}`}>
@@ -336,30 +347,42 @@ function SingleCalculatorWindow({
         </div>
       </div>
 
+      {/* Scrollable LCD Display (outer handles scroll without justify-end lock; inner aligns bottom) */}
       <div
         ref={displayScrollRef}
-        className={`rounded-xl px-2 py-1.5 mb-1.5 border flex flex-col justify-end overflow-y-auto min-h-0 ${
+        onWheel={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          const el = displayScrollRef.current;
+          if (el) lcdDragRef.current = { startY: e.clientY, startScroll: el.scrollTop, moved: false };
+        }}
+        className={`rounded-xl px-2 py-1.5 mb-1.5 border overflow-y-auto min-h-0 touch-pan-y ${
           isDark ? 'bg-black/45 border-white/12' : 'bg-white/85 border-slate-900/10'
         }`}
-        style={{ flex: '1.15 1 68px', minHeight: '68px' }}
+        style={{ flex: '1.15 1 68px', minHeight: '68px', scrollbarWidth: 'thin' }}
       >
-        {history.length > 0 && (
-          <div className="flex flex-col gap-0.5 pb-1 mb-1 border-b border-current/10">
-            {history.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => { setExpr(item.res); setResultText(item.res); }}
-                title="Click to reuse result"
-                className="w-full text-right text-[10px] opacity-65 hover:opacity-100 truncate tabular-nums cursor-pointer leading-tight"
-              >
-                {item.expr} = <span className="font-semibold">{item.res}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="w-full text-right text-[10px] opacity-70 truncate tabular-nums shrink-0">{expr || '0'}</div>
-        <div className={`w-full text-right font-bold truncate tabular-nums shrink-0 ${isCompact ? 'text-sm' : 'text-base'}`}>{resultText}</div>
+        <div className="min-h-full flex flex-col justify-end">
+          {history.length > 0 && (
+            <div className="flex flex-col gap-0.5 pb-1 mb-1 border-b border-current/10">
+              {history.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (performance.now() < suppressHistoryClickRef.current) return;
+                    setExpr(item.res);
+                    setResultText(item.res);
+                  }}
+                  title="Click to reuse result (scroll wheel or drag to browse history)"
+                  className="w-full text-right text-[10px] opacity-65 hover:opacity-100 truncate tabular-nums cursor-pointer leading-tight"
+                >
+                  {item.expr} = <span className="font-semibold">{item.res}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="w-full text-right text-[10px] opacity-70 truncate tabular-nums shrink-0">{expr || '0'}</div>
+          <div className={`w-full text-right font-bold truncate tabular-nums shrink-0 ${isCompact ? 'text-sm' : 'text-base'}`}>{resultText}</div>
+        </div>
       </div>
 
       <div className="grid grid-cols-5 gap-1 mb-1 shrink-0" style={{ flex: '0.85 1 auto' }}>
