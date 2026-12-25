@@ -147,14 +147,23 @@ function evaluateFx82(expr, isDeg, ansVal) {
 function clampRectToViewport(r) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const w = Math.max(264, Math.min(vw - 16, r.w || 312));
-  const h = Math.max(400, Math.min(vh - 16, r.h || 460));
+  const w = Math.max(204, Math.min(vw - 16, r.w || 312));
+  const h = Math.max(295, Math.min(vh - 16, r.h || 460));
   const x = Math.max(8, Math.min(vw - w - 8, r.x ?? vw - w - 20));
   const y = Math.max(8, Math.min(vh - h - 8, r.y ?? vh - h - 20));
   return { x, y, w, h };
 }
 
-function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onUpdateRect, onClose }) {
+function SingleCalculatorWindow({
+  calc,
+  isActive,
+  isDark,
+  onFocus,
+  onAddNew,
+  onUpdateRect,
+  onSendResultToCanvas,
+  onClose,
+}) {
   const containerRef = useRef(null);
   const displayScrollRef = useRef(null);
   const [expr, setExpr] = useState('');
@@ -183,7 +192,6 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
     if (isActive) containerRef.current?.focus({ preventScroll: true });
   }, [isActive]);
 
-  // Keep scrolling LCD tape pinned to the newest calculation at the bottom
   useEffect(() => {
     const el = displayScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -197,7 +205,7 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
       const valStr = String(val);
       setAns(val);
       setResultText(valStr);
-      setHistory((prev) => [...prev, { expr: cur, res: valStr, id: Date.now() + Math.random() }].slice(-60));
+      setHistory((prev) => [...prev, { expr: cur, res: valStr, id: Date.now() + Math.random() }].slice(-200));
       setExpr(valStr);
     } catch {
       setResultText('Syntax / Math Error');
@@ -211,6 +219,28 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
       setExpr('');
       setResultText('0');
     }
+  };
+
+  const handleSendToCanvas = () => {
+    let val = NaN;
+    const cur = exprRef.current.trim();
+    if (cur) {
+      try {
+        val = evaluateFx82(cur, degRef.current, ansRef.current);
+      } catch {
+        val = NaN;
+      }
+    }
+    if (!Number.isFinite(val)) {
+      const parsedRes = parseFloat(resultText);
+      if (Number.isFinite(parsedRes)) val = parsedRes;
+      else if (history.length > 0) val = parseFloat(history[history.length - 1].res);
+      else val = ansRef.current;
+    }
+    if (!Number.isFinite(val)) return;
+    const rounded = Math.round((val + Number.EPSILON) * 100) / 100;
+    const cleanVal = Object.is(rounded, -0) ? 0 : rounded;
+    onSendResultToCanvas?.(String(cleanVal));
   };
 
   const appendToken = (t) => setExpr((prev) => prev + t);
@@ -236,7 +266,11 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
       if (d.mode === 'move') {
         setRect(clampRectToViewport({ ...rect, x: d.origX + (e.clientX - d.startX), y: d.origY + (e.clientY - d.startY) }));
       } else if (d.mode === 'resize') {
-        setRect(clampRectToViewport({ ...rect, w: Math.max(264, Math.min(540, d.origW + (e.clientX - d.startX))), h: Math.max(400, Math.min(720, d.origH + (e.clientY - d.startY))) }));
+        setRect(clampRectToViewport({
+          ...rect,
+          w: Math.max(204, Math.min(620, d.origW + (e.clientX - d.startX))),
+          h: Math.max(295, Math.min(780, d.origH + (e.clientY - d.startY))),
+        }));
       }
     };
     const onUp = () => {
@@ -250,9 +284,10 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
   }, [rect, onUpdateRect]);
 
-  const sciBtn = `rounded-lg text-[10px] font-semibold py-1.5 cursor-pointer transition-colors ${isDark ? 'bg-white/10 hover:bg-white/20 text-sky-300' : 'bg-slate-900/8 hover:bg-slate-900/15 text-sky-700'}`;
-  const numBtn = `rounded-lg text-xs font-semibold py-2 cursor-pointer transition-colors ${isDark ? 'bg-white/12 hover:bg-white/22 text-white' : 'bg-white/85 hover:bg-white text-slate-900 border border-slate-900/10'}`;
-  const opBtn = `rounded-lg text-xs font-bold py-2 cursor-pointer transition-colors ${isDark ? 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-300' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700'}`;
+  const isCompact = rect.w < 260 || rect.h < 380;
+  const sciBtn = `rounded-md font-semibold cursor-pointer transition-colors min-h-0 flex items-center justify-center leading-none ${isCompact ? 'text-[9px] py-1' : 'text-[10px] py-1.5'} ${isDark ? 'bg-white/10 hover:bg-white/20 text-sky-300' : 'bg-slate-900/8 hover:bg-slate-900/15 text-sky-700'}`;
+  const numBtn = `rounded-md font-semibold cursor-pointer transition-colors min-h-0 flex items-center justify-center leading-none ${isCompact ? 'text-[11px] py-1' : 'text-xs py-1.5'} ${isDark ? 'bg-white/12 hover:bg-white/22 text-white' : 'bg-white/85 hover:bg-white text-slate-900 border border-slate-900/10'}`;
+  const opBtn = `rounded-md font-bold cursor-pointer transition-colors min-h-0 flex items-center justify-center leading-none ${isCompact ? 'text-[11px] py-1' : 'text-xs py-1.5'} ${isDark ? 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-300' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700'}`;
 
   return (
     <div
@@ -270,77 +305,64 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
           ? 'inset 0 1px 0 rgba(255,255,255,0.18), 0 22px 58px rgba(0,0,0,0.72)'
           : 'inset 0 1px 0 rgba(255,255,255,0.88), 0 22px 58px rgba(15,23,42,0.2)',
       }}
-      className={`fixed rounded-2xl border backdrop-blur-2xl backdrop-saturate-150 flex flex-col p-2.5 select-none outline-none ${
+      className={`fixed rounded-2xl border backdrop-blur-2xl backdrop-saturate-150 flex flex-col p-2 select-none outline-none overflow-hidden ${
         isDark ? 'bg-[#1c1c1e]/82 border-white/20 text-white' : 'bg-white/82 border-white/85 text-slate-900'
       }`}
     >
-      {/* Movable Header */}
       <div
         onPointerDown={(e) => {
           if (e.target.closest('button')) return;
           dragRef.current = { mode: 'move', startX: e.clientX, startY: e.clientY, origX: rect.x, origY: rect.y };
         }}
-        className="flex items-center justify-between gap-1 pb-1.5 cursor-grab active:cursor-grabbing touch-none"
+        className="flex items-center justify-between gap-1 pb-1 cursor-grab active:cursor-grabbing touch-none shrink-0"
       >
         <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[10px] font-bold tracking-wide opacity-90 truncate">SrkSir-FX-82ms Calc</span>
-          <button
-            type="button"
-            onClick={() => setIsDeg((p) => !p)}
-            className={`px-1 py-0.5 rounded text-[9px] font-bold cursor-pointer ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-500/15 text-sky-700'}`}
-          >
+          <span className="text-[10px] font-bold tracking-wide opacity-90 truncate">{rect.w < 245 ? 'FX-82ms' : 'SrkSir-FX-82ms'}</span>
+          <button type="button" onClick={() => setIsDeg((p) => !p)} className={`px-1 py-0.5 rounded text-[9px] font-bold cursor-pointer shrink-0 ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-500/15 text-sky-700'}`}>
             {isDeg ? 'DEG' : 'RAD'}
           </button>
-          <button
-            type="button"
-            onClick={() => setShiftFn((p) => !p)}
-            className={`px-1 py-0.5 rounded text-[9px] font-bold cursor-pointer ${shiftFn ? 'bg-amber-500 text-black' : isDark ? 'bg-white/10 text-white/70' : 'bg-slate-200 text-slate-700'}`}
-          >
+          <button type="button" onClick={() => setShiftFn((p) => !p)} className={`px-1 py-0.5 rounded text-[9px] font-bold cursor-pointer shrink-0 ${shiftFn ? 'bg-amber-500 text-black' : isDark ? 'bg-white/10 text-white/70' : 'bg-slate-200 text-slate-700'}`}>
             INV
           </button>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={onAddNew}
-            title="Open Another Calculator"
-            className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer ${isDark ? 'hover:bg-white/15 text-emerald-300' : 'hover:bg-slate-200 text-emerald-700'}`}
-          >
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button type="button" onClick={handleSendToCanvas} title="Send rounded result (up to 2 decimals) to canvas next to last stroke" className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${isDark ? 'bg-sky-500/25 hover:bg-sky-500/40 text-sky-300' : 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-700'}`}>
+            ↗ Note
+          </button>
+          <button type="button" onClick={onAddNew} title="Open Another Calculator" className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer ${isDark ? 'hover:bg-white/15 text-emerald-300' : 'hover:bg-slate-200 text-emerald-700'}`}>
             +
           </button>
-          <button type="button" onClick={onClose} className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer ${isDark ? 'hover:bg-white/15 text-white/75' : 'hover:bg-slate-200 text-slate-600'}`}>✕</button>
+          <button type="button" onClick={onClose} className={`px-1 py-0.5 rounded text-[11px] cursor-pointer ${isDark ? 'hover:bg-white/15 text-white/75' : 'hover:bg-slate-200 text-slate-600'}`}>✕</button>
         </div>
       </div>
 
-      {/* Inline Scrolling Output + History Tape Display */}
       <div
         ref={displayScrollRef}
-        className={`rounded-xl px-2.5 py-2 mb-2 border flex flex-col justify-end overflow-y-auto shrink-0 ${
+        className={`rounded-xl px-2 py-1.5 mb-1.5 border flex flex-col justify-end overflow-y-auto min-h-0 ${
           isDark ? 'bg-black/45 border-white/12' : 'bg-white/85 border-slate-900/10'
         }`}
-        style={{ height: '108px' }}
+        style={{ flex: '1.15 1 68px', minHeight: '68px' }}
       >
         {history.length > 0 && (
-          <div className="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-current/10">
+          <div className="flex flex-col gap-0.5 pb-1 mb-1 border-b border-current/10">
             {history.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => { setExpr(item.res); setResultText(item.res); }}
                 title="Click to reuse result"
-                className="w-full text-right text-[10px] opacity-60 hover:opacity-100 truncate tabular-nums cursor-pointer leading-tight"
+                className="w-full text-right text-[10px] opacity-65 hover:opacity-100 truncate tabular-nums cursor-pointer leading-tight"
               >
                 {item.expr} = <span className="font-semibold">{item.res}</span>
               </button>
             ))}
           </div>
         )}
-        <div className="w-full text-right text-[11px] opacity-70 truncate tabular-nums shrink-0">{expr || '0'}</div>
-        <div className="w-full text-right text-base font-bold truncate tabular-nums shrink-0">{resultText}</div>
+        <div className="w-full text-right text-[10px] opacity-70 truncate tabular-nums shrink-0">{expr || '0'}</div>
+        <div className={`w-full text-right font-bold truncate tabular-nums shrink-0 ${isCompact ? 'text-sm' : 'text-base'}`}>{resultText}</div>
       </div>
 
-      {/* Scientific Keys */}
-      <div className="grid grid-cols-5 gap-1 mb-1.5">
+      <div className="grid grid-cols-5 gap-1 mb-1 shrink-0" style={{ flex: '0.85 1 auto' }}>
         <button type="button" onClick={() => appendToken(shiftFn ? 'asin(' : 'sin(')} className={sciBtn}>{shiftFn ? 'sin⁻¹' : 'sin'}</button>
         <button type="button" onClick={() => appendToken(shiftFn ? 'acos(' : 'cos(')} className={sciBtn}>{shiftFn ? 'cos⁻¹' : 'cos'}</button>
         <button type="button" onClick={() => appendToken(shiftFn ? 'atan(' : 'tan(')} className={sciBtn}>{shiftFn ? 'tan⁻¹' : 'tan'}</button>
@@ -360,20 +382,19 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
         <button type="button" onClick={() => appendToken('Ans')} className={sciBtn}>Ans</button>
       </div>
 
-      {/* Main Keypad */}
-      <div className="grid grid-cols-4 gap-1 flex-1">
+      <div className="grid grid-cols-4 gap-1 min-h-0" style={{ flex: '1.55 1 auto' }}>
         <button type="button" onClick={() => appendToken('7')} className={numBtn}>7</button>
         <button type="button" onClick={() => appendToken('8')} className={numBtn}>8</button>
         <button type="button" onClick={() => appendToken('9')} className={numBtn}>9</button>
-        <div className="grid grid-cols-2 gap-1">
-          <button type="button" onClick={() => setExpr((p) => p.slice(0, -1))} className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/25 hover:bg-rose-500/40 text-rose-300' : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-700'}`}>DEL</button>
-          <button type="button" onClick={handleClear} title="Clear (press twice to clear history)" className={`rounded-lg text-[10px] font-bold cursor-pointer ${isDark ? 'bg-rose-500/30 hover:bg-rose-500/45 text-rose-200' : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-700'}`}>AC</button>
+        <div className="grid grid-cols-2 gap-1 min-h-0">
+          <button type="button" onClick={() => setExpr((p) => p.slice(0, -1))} className={`rounded-md text-[9px] font-bold cursor-pointer min-h-0 flex items-center justify-center ${isDark ? 'bg-rose-500/25 hover:bg-rose-500/40 text-rose-300' : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-700'}`}>DEL</button>
+          <button type="button" onClick={handleClear} title="Clear (press twice to clear history)" className={`rounded-md text-[9px] font-bold cursor-pointer min-h-0 flex items-center justify-center ${isDark ? 'bg-rose-500/30 hover:bg-rose-500/45 text-rose-200' : 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-700'}`}>AC</button>
         </div>
 
         <button type="button" onClick={() => appendToken('4')} className={numBtn}>4</button>
         <button type="button" onClick={() => appendToken('5')} className={numBtn}>5</button>
         <button type="button" onClick={() => appendToken('6')} className={numBtn}>6</button>
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-2 gap-1 min-h-0">
           <button type="button" onClick={() => appendToken('×')} className={opBtn}>×</button>
           <button type="button" onClick={() => appendToken('÷')} className={opBtn}>÷</button>
         </div>
@@ -381,7 +402,7 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
         <button type="button" onClick={() => appendToken('1')} className={numBtn}>1</button>
         <button type="button" onClick={() => appendToken('2')} className={numBtn}>2</button>
         <button type="button" onClick={() => appendToken('3')} className={numBtn}>3</button>
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-2 gap-1 min-h-0">
           <button type="button" onClick={() => appendToken('+')} className={opBtn}>+</button>
           <button type="button" onClick={() => appendToken('-')} className={opBtn}>−</button>
         </div>
@@ -389,7 +410,7 @@ function SingleCalculatorWindow({ calc, isActive, isDark, onFocus, onAddNew, onU
         <button type="button" onClick={() => appendToken('0')} className={numBtn}>0</button>
         <button type="button" onClick={() => appendToken('.')} className={numBtn}>.</button>
         <button type="button" onClick={() => appendToken('%')} className={numBtn}>%</button>
-        <button type="button" onClick={handleEqual} className="rounded-lg text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white cursor-pointer">=</button>
+        <button type="button" onClick={handleEqual} className="rounded-md text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white cursor-pointer min-h-0 flex items-center justify-center">=</button>
       </div>
 
       <div
@@ -413,6 +434,7 @@ export default function MiniCalculatorModal({
   onFocusCalculator,
   onAddCalculator,
   onUpdateCalculatorRect,
+  onSendResultToCanvas,
   onCloseCalculator,
 }) {
   if (!calculators.length) return null;
@@ -427,6 +449,7 @@ export default function MiniCalculatorModal({
           onFocus={() => onFocusCalculator?.(calc.id)}
           onAddNew={onAddCalculator}
           onUpdateRect={(r) => onUpdateCalculatorRect?.(calc.id, r)}
+          onSendResultToCanvas={onSendResultToCanvas}
           onClose={() => onCloseCalculator?.(calc.id)}
         />
       ))}
