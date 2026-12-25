@@ -54,7 +54,7 @@ export const WHEEL_SWATCHES = [
 ];
 export const PEN_SIZES = [
   { id: 's', label: 'S (4px)', value: 4, text: 'S' },
-  { id: 'm', label: 'M (6px)', value: 6, text: 'M' },
+  { id: 'm', label: 'M (8px)', value: 8, text: 'M' },
 ];
 export const DASH_STYLES = [
   { id: 'draw', label: 'Draw (Natural)' },
