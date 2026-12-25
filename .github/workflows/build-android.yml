@@ -1,4 +1,4 @@
-name: Build SrkNotes V3.6 Android APK
+name: Build SrkNotes V3.8 Android APK
 
 on:
   push:
@@ -47,7 +47,8 @@ jobs:
           import { Share } from '@capacitor/share';
 
           function _b64ToBytes(b64) {
-            const clean = b64.includes(',') ? b64.split(',')[1] : b64;
+            const raw = String(b64 || '');
+            const clean = (raw.includes(',') ? raw.split(',')[1] : raw).replace(/\\s+/g, '');
             const bin = atob(clean);
             const bytes = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -67,6 +68,18 @@ jobs:
           if (Capacitor.isNativePlatform()) {
             const _androidTextCache = new Map();
             let _shareNextWrite = false;
+            let _fsPermChecked = false;
+
+            const _ensureFsPermissions = async () => {
+              if (_fsPermChecked) return;
+              _fsPermChecked = true;
+              try {
+                const st = await Filesystem.checkPermissions();
+                if (st?.publicStorage !== 'granted') {
+                  await Filesystem.requestPermissions();
+                }
+              } catch {}
+            };
 
             const _shareCachedFile = async (fileName) => {
               try {
@@ -75,19 +88,34 @@ jobs:
               } catch {}
             };
 
+            const _readPickedBytes = async (f) => {
+              if (f?.data) return _b64ToBytes(f.data);
+              if (f?.path) {
+                const res = await Filesystem.readFile({ path: f.path });
+                if (res?.data) return _b64ToBytes(res.data);
+              }
+              return null;
+            };
+
+            _ensureFsPermissions();
+
             window.__TAURI__ = {
               dialog: {
-                open: async () => {
+                open: async (opts) => {
+                  if (opts?.directory) return null;
+                  await _ensureFsPermissions();
                   const res = await FilePicker.pickFiles({ readData: true });
                   const f = res?.files?.[0];
-                  if (!f || !f.data) return null;
-                  const bytes = _b64ToBytes(f.data);
+                  if (!f) return null;
+                  const bytes = await _readPickedBytes(f);
+                  if (!bytes) return null;
                   const text = new TextDecoder('utf-8').decode(bytes).replace(/^\\uFEFF/, '');
                   const name = f.name || 'board.srknotes';
                   _androidTextCache.set(name, text);
                   return name;
                 },
                 save: async (opts) => {
+                  await _ensureFsPermissions();
                   _shareNextWrite = true;
                   const p = opts?.defaultPath || 'board.srknotes';
                   return String(p).split(/[\\\\/]/).pop() || 'board.srknotes';
@@ -102,14 +130,29 @@ jobs:
                 writeTextFile: async (name, text) => {
                   const fileName = String(name || 'board.srknotes').split(/[\\\\/]/).pop();
                   _androidTextCache.set(fileName, text);
-                  await Filesystem.writeFile({
-                    path: 'SrkNotes/' + fileName,
-                    data: text,
-                    directory: Directory.Documents,
-                    encoding: Encoding.UTF8,
-                    recursive: true,
-                  });
-                  if (_shareNextWrite) {
+                  await _ensureFsPermissions();
+                  let wrotePublic = false;
+                  try {
+                    await Filesystem.writeFile({
+                      path: 'SrkNotes/' + fileName,
+                      data: text,
+                      directory: Directory.Documents,
+                      encoding: Encoding.UTF8,
+                      recursive: true,
+                    });
+                    wrotePublic = true;
+                  } catch {
+                    try {
+                      await Filesystem.writeFile({
+                        path: 'SrkNotes/' + fileName,
+                        data: text,
+                        directory: Directory.Data,
+                        encoding: Encoding.UTF8,
+                        recursive: true,
+                      });
+                    } catch {}
+                  }
+                  if (_shareNextWrite || !wrotePublic) {
                     _shareNextWrite = false;
                     await Filesystem.writeFile({
                       path: fileName,
@@ -124,13 +167,27 @@ jobs:
                 writeFile: async (name, data) => {
                   const fileName = String(name || 'export.bin').split(/[\\\\/]/).pop();
                   const b64 = _bytesToB64(data);
-                  await Filesystem.writeFile({
-                    path: 'SrkNotes/' + fileName,
-                    data: b64,
-                    directory: Directory.Documents,
-                    recursive: true,
-                  });
-                  if (_shareNextWrite) {
+                  await _ensureFsPermissions();
+                  let wrotePublic = false;
+                  try {
+                    await Filesystem.writeFile({
+                      path: 'SrkNotes/' + fileName,
+                      data: b64,
+                      directory: Directory.Documents,
+                      recursive: true,
+                    });
+                    wrotePublic = true;
+                  } catch {
+                    try {
+                      await Filesystem.writeFile({
+                        path: 'SrkNotes/' + fileName,
+                        data: b64,
+                        directory: Directory.Data,
+                        recursive: true,
+                      });
+                    } catch {}
+                  }
+                  if (_shareNextWrite || !wrotePublic) {
                     _shareNextWrite = false;
                     await Filesystem.writeFile({
                       path: fileName,
@@ -145,11 +202,12 @@ jobs:
             };
 
             window.__ANDROID_PICK_MEDIA__ = async () => {
+              await _ensureFsPermissions();
               const res = await FilePicker.pickFiles({ readData: true });
               const out = [];
               for (const f of res?.files || []) {
-                if (!f.data) continue;
-                const bytes = _b64ToBytes(f.data);
+                const bytes = await _readPickedBytes(f).catch(() => null);
+                if (!bytes) continue;
                 const name = f.name || 'imported-file';
                 let mime = f.mimeType || '';
                 if (!mime) {
@@ -212,13 +270,20 @@ jobs:
           let xml = fs.readFileSync(manifestPath, 'utf8');
           const perms = `
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
           `;
           xml = xml.replace(
             '<uses-permission android:name="android.permission.INTERNET" />',
             '<uses-permission android:name="android.permission.INTERNET" />' + perms
           );
+          if (!xml.includes('requestLegacyExternalStorage')) {
+            xml = xml.replace(
+              '<application',
+              '<application android:requestLegacyExternalStorage="true"'
+            );
+          }
           fs.writeFileSync(manifestPath, xml, 'utf8');
           console.log('Added storage permissions to AndroidManifest.xml');
           PERM_EOF
