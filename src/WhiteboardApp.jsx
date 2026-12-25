@@ -758,24 +758,60 @@ function WhiteboardCanvas() {
     });
   }, []);
 
-  const handleSendCalcResultToCanvas = useCallback((valueText) => {
-    const fs = strokeSizeToFontSize(stateRef.current.strokeSize);
-    const col = stateRef.current.toolColors.draw || 'ink';
+const handleSendCalcResultToCanvas = useCallback((valueText) => {
+    const fs = strokeSizeToFontSize(stateRef.current.strokeSize) * 4;
+    const mode = isDarkTheme(stateRef.current.theme) ? 'dark' : 'light';
+    const col = customSwatchOverrides[mode]?.green || getThemeSwatchDefaults(stateRef.current.theme).green;
+    const textStr = String(valueText);
+    const tb = measureTextBox(textStr, fs);
+    const padX = Math.round(fs * 0.28);
+    const padY = Math.round(fs * 0.18);
+    const boxW = tb.w + padX * 2;
+    const boxH = tb.h + padY * 2;
     const strokes = strokesRef.current;
-    let x, y;
+    let boxX, boxY;
     if (strokes.length > 0) {
-      const last = strokes[strokes.length - 1], b = last.bounds || computeBounds(last);
-      x = b.maxX + 10 / cameraRef.current.zoom;
-      y = (b.minY + b.maxY) * 0.5 - fs * 0.64;
+      const last = strokes[strokes.length - 1];
+      const lastItems = last.groupId ? strokes.filter((s) => s.groupId === last.groupId) : [last];
+      const b = getCombinedBounds(lastItems) || last.bounds || computeBounds(last);
+      boxX = b.maxX + 10 / cameraRef.current.zoom;
+      boxY = (b.minY + b.maxY) * 0.5 - boxH * 0.5;
     } else {
       const c = screenToWorld(window.innerWidth * 0.5, window.innerHeight * 0.5);
-      x = c.x; y = c.y - fs * 0.64;
+      boxX = c.x;
+      boxY = c.y - boxH * 0.5;
     }
-    const item = { id: makeId(), type: 'text', text: String(valueText), x, y, fontSize: fs, colorId: col, rotation: 0 };
-    item.bounds = computeBounds(item);
-    commitStrokes([...strokes, item]);
-    showToast(`Added "${valueText}" to canvas`);
-  }, [commitStrokes, screenToWorld, showToast]);
+    const grpId = `grp_${makeId()}`;
+    const rectItem = {
+      id: makeId(),
+      type: 'draw',
+      shapeMode: 'rect',
+      groupId: grpId,
+      colorId: col,
+      size: 4,
+      dash: 'solid',
+      fill: 'semi',
+      closed: true,
+      snapped: true,
+      points: buildShapePoints('rect', { x: boxX, y: boxY }, { x: boxX + boxW, y: boxY + boxH }, false),
+    };
+    rectItem.bounds = computeBounds(rectItem);
+    const textItem = {
+      id: makeId(),
+      type: 'text',
+      groupId: grpId,
+      text: textStr,
+      x: boxX + padX,
+      y: boxY + padY,
+      fontSize: fs,
+      colorId: col,
+      rotation: 0,
+    };
+    textItem.bounds = computeBounds(textItem);
+    commitStrokes([...strokes, rectItem, textItem]);
+    showToast(`Added "${textStr}" to canvas`);
+  }, [commitStrokes, customSwatchOverrides, screenToWorld, showToast]);
+  
   const handleResetToolDefaults = useCallback((targetKey) => {
     if (targetKey === 'draw') { setStrokeSize(4); setGhostStylusEnabled(false); setPenTrailEnabled(true); setPenTrailThickness(1.0); setPenTrailLength(480); showToast('Pen reset to default'); }
     else if (targetKey === 'pencil') { setStrokeSize(4); setGhostStylusEnabled(false); showToast('Pencil reset to default'); }
@@ -2347,8 +2383,10 @@ function WhiteboardCanvas() {
         else if (key === 'c') activateShapeTool('circle', { oneShot: true, toastLabel: 'Circle (1x)' });
         else if (key === 'h') setTool('hand');
         else if (key === 'p') activateShapeTool('polygon', { oneShot: false, toastLabel: 'Polygon Tool (Click vertices)' });
-        else if (key === 's') { const nextSize = stateRef.current.strokeSize <= 4 ? 6 : 4; handleSelectSize(nextSize); showToast(`Size: ${nextSize === 4 ? 'S (4px)' : 'M (6px)'}`); }
-        else if (key === 'i') { setTool('insert-space'); showToast('Insert Space'); }
+
+        else if (key === 's') { const nextSize = stateRef.current.strokeSize <= 4 ? 8 : 4; handleSelectSize(nextSize); showToast(`Size: ${nextSize === 4 ? 'S (4px)' : 'M (8px)'}`); }
+
+else if (key === 'i') { setTool('insert-space'); showToast('Insert Space'); }
         else if (key === 'f' || key === 'b') handleCycleFill();
         else if (key === 'd') { if (stateRef.current.tool !== 'draw') setTool('draw'); else { const n = DASH_STYLES[(DASH_STYLES.findIndex((d) => d.id === stateRef.current.dashStyle) + 1) % DASH_STYLES.length]; handleCycleDash(); showToast(`Stroke: ${n.label}`); } }
         else if (key === 'm') setTool('highlighter');
