@@ -343,5 +343,4 @@ export function PageThumbnail({ page, theme, imageCache }) {
     for (const s of items) if (s.type !== 'image' && s.type !== 'model3d' && s.type !== 'highlighter') drawStroke(ctx, s, theme, imageCache);
     ctx.restore();
   }, [page, page.strokes, theme, imageCache]);
-  return <canvas ref={cRef} className="w-full h-full block rounded" />;
-}
+return React.createElement('canvas', { ref: cRef, className: 'w-full h-full block rounded' });}
