@@ -5,7 +5,7 @@ const DockSpringContext = createContext(null);
 export function MacDock({ children, uiDropShadow, position = 'top', reserveTopRightClock = false, magnifyEnabled = true }) {
   const containerRef = useRef(null), scrollRef = useRef(null), itemsMapRef = useRef(new Map()), pointerRef = useRef({ x: -9999, y: -9999, active: false }), rafRef = useRef(null);
   const dragScrollRef = useRef(null), suppressClickUntilRef = useRef(0);
-  const [isTouchDevice, setIsTouchDevice] = useState(false), [fitScale, setFitScale] = useState(1);
+  const [isTouchDevice, setIsTouchDevice] = useState(false), [fitScale, setFitScale] = useState(1), [needsHScroll, setNeedsHScroll] = useState(false);
   const isVertical = position === 'left' || position === 'right';
 
   useEffect(() => {
@@ -13,8 +13,16 @@ export function MacDock({ children, uiDropShadow, position = 'top', reserveTopRi
       setIsTouchDevice(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
       const vh = typeof window !== 'undefined' ? window.innerHeight : 900, vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       setFitScale(isVertical ? Math.max(0.48, Math.min(1, (vh - 36) / 560)) : Math.max(0.48, Math.min(1, (vw - (reserveTopRightClock ? 190 : 36)) / 1040)));
+      if (!isVertical && scrollRef.current) {
+        setNeedsHScroll(scrollRef.current.scrollWidth > scrollRef.current.clientWidth + 2);
+      } else {
+        setNeedsHScroll(false);
+      }
     };
-    check(); window.addEventListener('resize', check); return () => window.removeEventListener('resize', check);
+    check();
+    const raf = requestAnimationFrame(check);
+    window.addEventListener('resize', check);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', check); };
   }, [isVertical, reserveTopRightClock]);
 
   const registerItem = useCallback((id, el, baseWidth, baseHeight) => {
@@ -97,16 +105,16 @@ export function MacDock({ children, uiDropShadow, position = 'top', reserveTopRi
   const inner = isVertical
     ? 'pointer-events-auto grid grid-cols-2 gap-x-1.5 gap-y-1 py-1.5 px-2 -mx-1 justify-items-center items-center max-h-[92dvh] overflow-y-auto'
     : position === 'bottom'
-    ? 'pointer-events-auto flex flex-row flex-nowrap pt-3 pb-1 -mt-2 px-1.5 max-w-full overflow-x-auto items-end'
-    : 'pointer-events-auto flex flex-row flex-nowrap pt-1 pb-3 -mb-2 px-1.5 max-w-full overflow-x-auto items-start';
+    ? `pointer-events-auto flex flex-row flex-nowrap pt-2 pb-1 -mt-1 px-1.5 max-w-full ${needsHScroll ? 'overflow-x-auto' : 'overflow-visible'} items-end`
+    : `pointer-events-auto flex flex-row flex-nowrap pt-1 pb-2 -mb-1 px-1.5 max-w-full ${needsHScroll ? 'overflow-x-auto' : 'overflow-visible'} items-start`;
 
   return (
     <DockSpringContext.Provider value={{ registerItem, isTouchDevice, position, isVertical, fitScale }}>
-      <div ref={containerRef} className={outer}>
+      <div ref={containerRef} className={outer} style={{ filter: uiDropShadow }}>
         <div
           ref={scrollRef}
           className={`${inner} srk-no-scrollbar`}
-          style={{ filter: uiDropShadow, scrollbarWidth: 'none' }}
+          style={{ scrollbarWidth: 'none' }}
           onWheel={(e) => {
             if (!isVertical && scrollRef.current && scrollRef.current.scrollWidth > scrollRef.current.clientWidth + 2) {
               scrollRef.current.scrollLeft += e.deltaY || e.deltaX;
