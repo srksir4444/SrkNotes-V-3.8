@@ -8,8 +8,7 @@ export function measureTextBox(text, fontSize = 24) {
   else maxW = Math.max(24, ...lines.map((l) => l.length * fontSize * 0.6));
   return { w: Math.max(24, maxW + 8), h: Math.max(lineHeight, lines.length * lineHeight), lineHeight, lines };
 }
-export const strokeSizeToFontSize = (s) => (s <= 4 ? 22 : s <= 6 ? 30 : 44);
-
+export const strokeSizeToFontSize = (s) => (s <= 4 ? 22 : s <= 8 ? 30 : 44);
 export const isBoxType = (it) => it.type === 'image' || it.type === 'model3d' || it.type === 'text' || it.type === 'coord-grid' || it.type === 'xy-plane';
 
 export function getBoxCorners(it, scaleBox = 1) {
