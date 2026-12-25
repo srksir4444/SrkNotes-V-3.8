@@ -1749,7 +1749,7 @@ const handleSendCalcResultToCanvas = useCallback((valueText) => {
           }
           const hitScale = [{ name: 'tl', x: x1, y: y1 }, { name: 't', x: cx, y: y1 }, { name: 'tr', x: x2, y: y1 }, { name: 'r', x: x2, y: cy }, { name: 'br', x: x2, y: y2 }, { name: 'b', x: cx, y: y2 }, { name: 'bl', x: x1, y: y2 }, { name: 'l', x: x1, y: cy }].find((h) => Math.hypot(wp.x - h.x, wp.y - h.y) <= hh);
           if (hitScale) {
-            transformStateRef.current = { mode: 'scale', handle: hitScale.name, origBox: { x1, y1, x2, y2 }, origPivot: pivotRef.current ? { ...pivotRef.current } : null };
+            transformStateRef.current = { mode: 'scale', handle: hitScale.name, anchor: { x: px, y: py }, origBox: { x1, y1, x2, y2 }, origPivot: pivotRef.current ? { ...pivotRef.current } : null };
             dragOriginalStrokesRef.current = strokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? cloneStrokeItem(s) : s));
             setIsHidingTransformUI(true); needsRenderRef.current = true; return;
           }
@@ -1935,15 +1935,26 @@ const handleSendCalcResultToCanvas = useCallback((valueText) => {
         strokesRef.current = next; if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
         needsRenderRef.current = true; return;
       }
-      if (ts.mode === 'scale' && dragOriginalStrokesRef.current) {
-        const { x1, y1, x2, y2 } = ts.origBox, bw = Math.max(8, x2 - x1), bh = Math.max(8, y2 - y1), h = ts.handle;
-        let ax = (x1 + x2) * 0.5, ay = (y1 + y2) * 0.5, sx = 1, sy = 1;
-        if (h.includes('r')) { ax = x1; sx = (wp.x - x1) / bw; } else if (h.includes('l')) { ax = x2; sx = (x2 - wp.x) / bw; }
-        if (h.includes('b')) { ay = y1; sy = (wp.y - y1) / bh; } else if (h.includes('t')) { ay = y2; sy = (y2 - wp.y) / bh; }
-        if (Math.abs(sx) < 0.05) sx = sx < 0 ? -0.05 : 0.05; if (Math.abs(sy) < 0.05) sy = sy < 0 ? -0.05 : 0.05;
-        if (e.shiftKey && h.length === 2) { const u = (Math.abs(sx) + Math.abs(sy)) * 0.5; sx = (sx < 0 ? -1 : 1) * u; sy = (sy < 0 ? -1 : 1) * u; }
+     if (ts.mode === 'scale' && dragOriginalStrokesRef.current) {
+        const { x1, y1, x2, y2 } = ts.origBox, h = ts.handle;
+        const ax = ts.anchor ? ts.anchor.x : (x1 + x2) * 0.5;
+        const ay = ts.anchor ? ts.anchor.y : (y1 + y2) * 0.5;
+        const minDenom = 6 / cameraRef.current.zoom;
+        let sx = 1, sy = 1;
+        if (h.includes('r')) { const d = x2 - ax; sx = Math.abs(d) > minDenom ? (wp.x - ax) / d : 1; }
+        else if (h.includes('l')) { const d = x1 - ax; sx = Math.abs(d) > minDenom ? (wp.x - ax) / d : 1; }
+        if (h.includes('b')) { const d = y2 - ay; sy = Math.abs(d) > minDenom ? (wp.y - ay) / d : 1; }
+        else if (h.includes('t')) { const d = y1 - ay; sy = Math.abs(d) > minDenom ? (wp.y - ay) / d : 1; }
+        if (Math.abs(sx) < 0.05) sx = sx < 0 ? -0.05 : 0.05;
+        if (Math.abs(sy) < 0.05) sy = sy < 0 ? -0.05 : 0.05;
+        if (e.shiftKey && h.length === 2) {
+          const u = (Math.abs(sx) + Math.abs(sy)) * 0.5;
+          sx = (sx < 0 ? -1 : 1) * u;
+          sy = (sy < 0 ? -1 : 1) * u;
+        }
         const next = dragOriginalStrokesRef.current.map((s) => (selectedIdsRef.current.has(s.id) ? scaleItem(s, ax, ay, sx, sy) : s));
-        strokesRef.current = next; if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
+        strokesRef.current = next;
+        if (pagesRef.current[activePageIdxRef.current]) pagesRef.current[activePageIdxRef.current].strokes = next;
         if (ts.origPivot) pivotRef.current = { x: ax + (ts.origPivot.x - ax) * sx, y: ay + (ts.origPivot.y - ay) * sy };
         needsRenderRef.current = true; return;
       }
